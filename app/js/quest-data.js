@@ -47,6 +47,9 @@ export const LEVELS = [
     description: 'A straight hall, a corner, and a scroll at the end. Too far to walk one line at a time.',
     icon: 'fa-shoe-prints',
     color: 'primary',
+    /* `teaches` records what the level is FOR. It is no longer the badge text — the card
+       shows "Quest 1 of 3" and so on since 2026-11-22 (owner) — but it is still the one place
+       each level's purpose is written down, and the tests read it. */
     teaches: 'A counting loop',
     /* Twelve tiles east, then six south. Eighteen MOVE lines plus a turn and a collect is
        twenty lines, so the six-line limit cannot be met without REPEAT. */

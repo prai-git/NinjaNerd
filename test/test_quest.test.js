@@ -2039,7 +2039,13 @@ function stubDom({ level = 'long-hall', grade = 6, frames = 2 } = {}) {
   const painted = [];
   let rafLeft = frames;
 
+  /* `querySelector` is memoised per selector and `appendChild` keeps the children, which is
+     what lets a BUILT card be read back after init() has run. The stub does not parse the
+     innerHTML it is handed — it does not need to: the behaviour under test is what the page
+     ASSIGNS to each selector, and that is the real code computing it. Added 2026-11-22 for
+     the level-list badge; the player's canvas path is untouched. */
   const elementFor = (id) => {
+    const picked = new Map();
     const node = {
       id,
       textContent: '',
@@ -2050,6 +2056,7 @@ function stubDom({ level = 'long-hall', grade = 6, frames = 2 } = {}) {
       value: '',
       width: 0,
       height: 0,
+      children: [],
       classList: { add() {}, remove() {}, contains: () => false },
       style: {},
       addEventListener() {},
@@ -2057,7 +2064,11 @@ function stubDom({ level = 'long-hall', grade = 6, frames = 2 } = {}) {
       setAttribute() {},
       scrollIntoView() {},
       insertAdjacentHTML() {},
-      querySelector: () => null,
+      appendChild(child) { node.children.push(child); return child; },
+      querySelector(sel) {
+        if (!picked.has(sel)) picked.set(sel, elementFor(`${id}${sel}`));
+        return picked.get(sel);
+      },
       querySelectorAll: () => [],
       remove() {},
       getContext() {
@@ -2075,11 +2086,16 @@ function stubDom({ level = 'long-hall', grade = 6, frames = 2 } = {}) {
     raf: globalThis.requestAnimationFrame,
   };
   const handlers = {};
+  let anon = 0;
   globalThis.document = {
     addEventListener(type, fn) { handlers[type] = fn; },
     getElementById(id) {
       if (!made.has(id)) made.set(id, elementFor(id));
       return made.get(id);
+    },
+    createElement(tag) {
+      anon += 1;
+      return elementFor(`${tag}#${anon}`);
     },
   };
   globalThis.location = {
@@ -2273,4 +2289,69 @@ test('D14: the scroll and its collect burst are drawn at ONE size', () => {
   const body = NINJA.bodyW * view.unit * 0.3;
   assert(Math.abs(body - ACTOR_BODY_PX) <= 1,
     `the ninja is ${body.toFixed(1)}px, not the ${ACTOR_BODY_PX}px the tile was solved for`);
+});
+
+/* ============================================================================================
+   D15 — the level-list badge reads the level's POSITION, not the concept it teaches.
+
+   Owner, 2026-11-22: the three cards carried "A counting loop", "IF inside a loop" and
+   "Sensing, IF / ELSE and REPEAT ... UNTIL"; they now read "Quest 1 of 3" and so on.
+
+   BOOTED, not regex-matched. quest.js imports only quest-data.js and flow.js, both CDN-free,
+   so Node can run it — the same realisation that produced D12 after the blank pane. Before
+   this, every assertion about quest.js was a source regex (the two at the top of this file),
+   which is why the badge text had no coverage at all.
+   ============================================================================================ */
+
+test('D15: each level card is badged with its position in the set', async () => {
+  const dom = stubDom({ grade: 6 });
+  try {
+    await import('../app/js/quest.js');
+    assert(dom.handlers.DOMContentLoaded, 'the level list registered no DOMContentLoaded handler');
+    dom.handlers.DOMContentLoaded();
+
+    const grid = dom.el('nn-quest').querySelector('#nn-quest-grid');
+    assert.equal(grid.children.length, LEVELS.length,
+      `${grid.children.length} cards rendered for ${LEVELS.length} levels`);
+
+    const badges = grid.children.map((col) => col.querySelector('.badge').textContent);
+    assert.deepEqual(badges, LEVELS.map((_, i) => `Quest ${i + 1} of ${LEVELS.length}`));
+
+    // Spelled out, so the expectation is readable rather than derived from the same formula.
+    assert.deepEqual(badges, ['Quest 1 of 3', 'Quest 2 of 3', 'Quest 3 of 3']);
+
+    /* What the badge replaced must be GONE from it — a badge still carrying the concept is
+       the exact defect being fixed, and comparing against the formula alone would not see it. */
+    for (const lv of LEVELS) {
+      assert(!badges.includes(lv.teaches), `a badge still reads "${lv.teaches}"`);
+    }
+
+    // And nothing else on the card moved: name, description and the link are untouched.
+    assert.deepEqual(grid.children.map((c) => c.querySelector('.card-title').textContent),
+      LEVELS.map((l) => l.name));
+    assert.deepEqual(grid.children.map((c) => c.querySelector('.card-text').textContent),
+      LEVELS.map((l) => l.description));
+    assert.equal(dom.el('nn-quest-title').textContent, 'Grade 6 - Quest');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('D15b: the badge is DERIVED, so a fourth level would renumber all of them', () => {
+  /* The reason it is not stored in the manifest. A hardcoded "Quest 1 of 3" leaves three
+     cards each insisting there are three the moment a level is added — and adding a level is
+     a thing this topic is explicitly expected to do ("three levels to start", §5e).
+
+     Asserted against the real source rather than a copy of the template, because the formula
+     living in two places is how "of 3" would come back. */
+  const src = stripComments(read('app/js/quest.js'));
+  assert.match(src, /LEVELS\.length/, 'the badge no longer counts the levels it has');
+  assert.doesNotMatch(src, /of 3/, 'the badge hardcodes how many levels there are');
+  assert.doesNotMatch(src, /\.teaches/, 'the card still renders the teaches string');
+
+  // The field itself stays — it is where each level's purpose is written down.
+  for (const lv of LEVELS) {
+    assert.equal(typeof lv.teaches, 'string');
+    assert(lv.teaches.length > 0, `${lv.slug} lost its recorded purpose`);
+  }
 });

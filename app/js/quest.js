@@ -9,7 +9,7 @@
 import { LEVELS, MIN_GRADE } from './quest-data.js';
 import { param, isValidGrade } from './flow.js';
 
-function card(level, grade) {
+function card(level, index, grade) {
   const col = document.createElement('div');
   col.className = 'col-lg-4 col-md-6';
   col.innerHTML = `
@@ -24,7 +24,12 @@ function card(level, grade) {
   // Set as text, not HTML — names and descriptions are data, not markup (games.js does the same).
   col.querySelector('.card-title').textContent = level.name;
   col.querySelector('.card-text').textContent = level.description;
-  col.querySelector('.badge').textContent = level.teaches;
+  /* The badge shows the level's POSITION in the set, not the concept it teaches (owner,
+     2026-11-22). Derived from the index and LEVELS.length rather than stored in the manifest:
+     a fourth level then renumbers all of them, where a stored "Quest 1 of 3" would leave
+     three cards each claiming there are three. The level's `teaches` string is unchanged and
+     still records what the level is for. */
+  col.querySelector('.badge').textContent = `Quest ${index + 1} of ${LEVELS.length}`;
   col.querySelector('.card').addEventListener('click', () => {
     location.href = `pages/quest-play.html?level=${encodeURIComponent(level.slug)}&grade=${grade}`;
   });
@@ -44,7 +49,7 @@ function init(root) {
 
   const grid = root.querySelector('#nn-quest-grid');
   grid.innerHTML = '';
-  for (const level of LEVELS) grid.appendChild(card(level, grade));
+  LEVELS.forEach((level, i) => grid.appendChild(card(level, i, grade)));
 }
 
 document.addEventListener('DOMContentLoaded', () => {

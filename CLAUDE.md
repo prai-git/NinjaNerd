@@ -40,7 +40,7 @@ collections are default-deny).
 certificate covers the apex and `www`, which redirects to the apex) · Firebase project
 **`ninjanerd-32030`** with Email/Password auth and Firestore (Standard edition, Production
 mode, `nam7`) · **grades 1–7** · 4,175 questions across all 145 subtopics ·
-`npm test` → **561 pass, 0 fail, 0 todo**. The per-subtopic question floor — **25 uniform**
+`npm test` → **563 pass, 0 fail, 0 todo**. The per-subtopic question floor — **25 uniform**
 since 2026-09-03 — is **met by every one of the 145 buckets** as of 2026-09-04, so its test is
 no longer `todo` and a regression now fails the build.
 
@@ -796,6 +796,24 @@ facing on every step and so never looks stuck. `animationPlan` **runs the progra
 first** — the same `run` the goal check already uses, costing microseconds — so every shape of
 spin is caught rather than the one that was reported. `D7c` is that distinction as a test.
 
+### The level-list badge names the position, not the concept
+
+The three cards carried `teaches` — "A counting loop", "IF inside a loop", "Sensing, IF / ELSE
+and REPEAT … UNTIL". They read **"Quest 1 of 3"**, "2 of 3", "3 of 3" since 2026-11-22 (owner).
+
+**Derived from the index and `LEVELS.length`, never stored.** A manifest field spelling
+"Quest 1 of 3" would leave three cards each insisting there are three the moment a fourth is
+added — and "three levels to start" says plainly that adding one is expected. `teaches` is kept
+and still records what each level is for; it is simply no longer rendered.
+
+`D15` is the first test in this repo to **boot `quest.js`** rather than regex it. That module
+imports only `quest-data.js` and `flow.js`, both CDN-free, so Node can run it — the same
+realisation that produced `D12` after the blank pane, applied one module further. Before it,
+every assertion about the level list was a source regex and the badge text had no coverage at
+all. The shared `stubDom` gained `createElement`, `appendChild` and a memoised `querySelector`
+so a built card can be read back; it does not parse HTML, because the behaviour under test is
+what the page **assigns** to each selector.
+
 ### The scroll, and a number that was written twice
 
 "Make the scroll for all the quests a tad bit smaller" (owner, 2026-11-21): `SCROLL_R`
@@ -1195,7 +1213,7 @@ would be an open relay on the owner's Gmail.
 npm test          # node --test — runs test/*.test.js
 ```
 
-**561 pass, 0 fail, 0 todo** across 28 test files. (Two of those 561 are `test/helpers/`
+**563 pass, 0 fail, 0 todo** across 28 test files. (Two of those 563 are `test/helpers/`
 and `test/fixtures/` modules: `node --test` treats every `.js` under `test/` as a test file and
 counts a data-only module as one trivially passing case. Pre-existing — `lesson-harness.js` has
 always been counted this way.) Every prompt/task ships with a unit or mock test
