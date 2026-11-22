@@ -51,13 +51,20 @@ export function enumerate(lesson, { rangeSamples = 3, maxSteps = 8 } = {}) {
 
    A recording 2d context that keeps real geometry. `fill`/`stroke` collapse the current path
    to its bounding box, which is what every invariant below reasons about. */
-function recorder(W, H) {
+/* EXPORTED since 2026-11-21 for Quest, which is drawn by an ES module its own player imports
+   rather than by a classic lesson script loaded through `factory()` below. Quest therefore
+   needs the recording context without the vm plumbing — but it must NOT get a second
+   recorder, because then the invariants would be judging two different approximations of a
+   canvas. V0 of the verification sweep says extend this harness, never re-implement it. */
+const GRADIENT = { addColorStop() {}, toString: () => 'gradient' };
+
+export function recorder(W, H) {
   const ops = [];
   let cur = { fillStyle: '#000', font: '16px x', textAlign: 'start', globalAlpha: 1 };
   const stack = [];
   let path = [];
   const size = () => { const m = /(\d+(?:\.\d+)?)px/.exec(cur.font); return m ? Number(m[1]) : 16; };
-  const emit = (op, x, y, w, h, s) => ops.push({ op, x, y, w, h, s, color: cur.fillStyle });
+  const emit = (op, x, y, w, h, s) => ops.push({ op, x, y, w, h, s, color: String(cur.fillStyle) });
   const ctx = {
     canvas: { width: W, height: H },
     save() { stack.push({ ...cur }); },
@@ -72,6 +79,10 @@ function recorder(W, H) {
       emit('text', x0, y - sz / 2, wi, sz, String(s));
     },
     fillRect(x, y, w, h) { emit('fill', x, y, w, h); },
+    /* Added 2026-11-21 alongside the gradients, for the same reason: Quest's tatami binding
+       and shoji frame are strokeRect calls, and a context without this METHOD throws, so the
+       sweep would report a crash where a layout problem was the thing being looked for. */
+    strokeRect(x, y, w, h) { emit('stroke', x, y, w, h); },
     clearRect() {},
     beginPath() { path = []; },
     moveTo(x, y) { path.push([x, y]); },
@@ -79,7 +90,20 @@ function recorder(W, H) {
     arcTo(x1, y1, x2, y2) { path.push([x1, y1], [x2, y2]); },
     arc(x, y, r) { path.push([x - r, y - r], [x + r, y + r]); },
     rect(x, y, w, h) { path.push([x, y], [x + w, y + h]); },
+    /* Added 2026-11-21 for Quest's isometric renderer. Both are real canvas methods the
+       animation lessons happened not to use; a context missing them would throw rather than
+       record, and the sweep would report a crash instead of a geometry problem.
+       `ellipse` takes radii, so its bounding box is centre +- radius. */
+    roundRect(x, y, w, h) { path.push([x, y], [x + w, y + h]); },
+    ellipse(x, y, rx, ry) { path.push([x - rx, y - ry], [x + rx, y + ry]); },
     closePath() {},
+    /* Added 2026-11-21 for Quest's rebuilt renderer, which shades the shoji paper and the
+       ground beyond the dojo with gradients. A context missing these throws rather than
+       records, so the sweep would report a crash instead of a geometry problem. The stub
+       keeps the bounding-box model intact: a gradient is only ever a fill STYLE, and
+       `emit` stringifies it, so every invariant sees the same shaped op it always did. */
+    createLinearGradient() { return GRADIENT; },
+    createRadialGradient() { return GRADIENT; },
     fill() { span('fill'); },
     stroke() { span('stroke'); },
     clip() {},

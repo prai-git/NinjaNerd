@@ -8,8 +8,9 @@ design record** for the implementation as it actually stands.
 ## 1. What this is
 
 NinjaNerd is an educational practice platform for **grades 1–7** in **English, Math and
-Science**, plus browser games and three Learn-only topics — **Control Logic**,
-**Electrical Design** and **Programming** — delivered as a
+Science**, plus browser games, three Learn-only topics — **Control Logic**,
+**Electrical Design** and **Programming** — and **Quest**, where a child writes code to move
+a ninja through a dojo (§5e) — delivered as a
 **static site on GitHub Pages** at **ninjanerd.ai**.
 
 It was rebuilt from a Flask monolith. The defining constraint of that rebuild: **there is no
@@ -39,7 +40,7 @@ collections are default-deny).
 certificate covers the apex and `www`, which redirects to the apex) · Firebase project
 **`ninjanerd-32030`** with Email/Password auth and Firestore (Standard edition, Production
 mode, `nam7`) · **grades 1–7** · 4,175 questions across all 145 subtopics ·
-`npm test` → **414 pass, 0 fail, 0 todo**. The per-subtopic question floor — **25 uniform**
+`npm test` → **561 pass, 0 fail, 0 todo**. The per-subtopic question floor — **25 uniform**
 since 2026-09-03 — is **met by every one of the 145 buckets** as of 2026-09-04, so its test is
 no longer `todo` and a regression now fails the build.
 
@@ -86,7 +87,7 @@ that import the SDK can only be checked as text.
   - `index.html` — the public About landing page
   - `pages/` — login, signup, topics, subtopics, explore, learn, practice, statistics,
     account, audit, contact_us, games, game, control-logic, electrical-design, programming,
-    lesson, privacy, terms
+    lesson, quest, quest-play, privacy, terms
   - `js/` — per-page ES modules (see §4)
   - `assets/{css,js,img}/` — site CSS, the three classic scripts, logo
   - `content/questions/en/<grade>/<subject>/<subtopic_id>.json` + `manifest.json`
@@ -94,6 +95,8 @@ that import the SDK can only be checked as text.
   - `static/control-logic/` — `common/draw.js` plus one folder per lesson (§5b)
   - `static/electrical-design/` — `common/{draw,parts}.js` plus one folder per lesson (§5c)
   - `static/programming/` — `common/draw.js` plus one folder per lesson (§5d)
+  - `static/quest/draw.js` — the isometric renderer; an **ES module**, unlike the lesson
+    scripts, because Quest's player resolves no class by name (§5e)
   - `favicon.ico`, `.nojekyll`
   - **`CNAME`** — ships here since the domain went live (2026-09-01). It was staged at the
     repo root as `CNAME.pending` for the whole migration, because Pages reads `app/CNAME` on
@@ -189,12 +192,13 @@ index.html (public)  ── grade ─▶  topics.html?grade=N
               ┌──────────────────────┼──────────────────────┐
               ▼                      ▼                      ▼
  subtopics.html?grade&subject   games.html?grade   control-logic.html?grade
-                                                    electrical-design.html?grade
+                              quest.html?grade     electrical-design.html?grade
                                                     programming.html?grade
               │                      │                (grade >= its own MIN_GRADE)
               ▼                      ▼                      ▼
  explore.html?grade&subject     game.html?slug      lesson.html?lesson&grade
-   &subtopic
+   &subtopic                   quest-play.html
+                                 ?level&grade
               │
    ┌──────────┴──────────┐   ◀── LOGIN GATE (requireLogin)
    ▼                     ▼
@@ -204,7 +208,10 @@ learn.html          practice.html
 **Control Logic is Learn-only and copies the Games flow, two steps not four.** `explore.html`
 is skipped because it exists only to ask "Learn or Practice?", and there is no Practice here.
 
-**Browsing is public; the gate is at the activity.** `explore.js` calls `flow.requireLogin()`,
+**Quest copies the Games flow too, and has its own player.** `quest-play.html` is not
+`lesson.html`: the child types into a `<textarea>`, and the lesson player is canvas-only.
+
+**Browsing is public; the gate is at the activity — and Quest is never behind it.** `explore.js` calls `flow.requireLogin()`,
 which redirects to `login.html?next=<target>` so the student returns to the activity they
 chose. This is deliberate — an IXL-style "look before you sign up" flow.
 
@@ -223,6 +230,10 @@ chose. This is deliberate — an IXL-style "look before you sign up" flow.
 | `control-logic-data.js` | The five lessons + `MIN_GRADE`, and the lesson-class contract |
 | `electrical-design-data.js` | The two lessons + its own `MIN_GRADE = 7` (§5c) |
 | `programming-data.js` | The four lessons + its own `MIN_GRADE = 6` (§5d) |
+| `quest-data.js` | The three Quest levels + its own `MIN_GRADE = 6` (§5e) |
+| `quest-lang.js` | **Pure**: Quest's tokenizer, parser and diagnostics (testable without a DOM) |
+| `quest-vm.js` | **Pure**: Quest's world, stepping interpreter and goal check |
+| `quest.js` / `quest-play.js` | Quest's level list and its player (its own, not `lesson.js`) |
 | `control-logic.js` / `electrical-design.js` / `programming.js` | The three lesson lists (mirror `games.js`) |
 | `lesson.js` | ONE generic player for all three topics, routed by `?topic=` (mirrors `game.js`) |
 | `assets/js/layout.js` | Injects one nav + footer string into every page — **a classic script** |
@@ -519,6 +530,455 @@ third time in this repo.
 
 ---
 
+## 5e. Quest — the child writes the program
+
+An **eighth tile**, grades 6 and up, added 2026-11-21. Three levels: **The Long Hall**,
+**Five Scrolls** and **The Shifting Dojo**. A ninja stands in an isometric dojo and the child
+writes a program to send it after a scroll.
+
+**This is the APPLIED end of Programming (§5d), not a fourth sibling of it.** Control Logic
+teaches the digital abstraction, Electrical Design the analogue parts under it, Programming the
+software that runs on them — all three by watching and poking. Quest is where the child
+*writes*. The ladder is explicit and is the thing that makes it stand out: Swift Playgrounds,
+CodeCombat and Blockly Games all drop a child straight into puzzles with no concept lessons
+behind them.
+
+| Rung | Where | What the child does |
+|---|---|---|
+| Watch | Programming, watch mode | runs a finished program line by line |
+| Build | Programming, build mode | assembles one statement from blocks |
+| **Write** | **Quest** | **writes the whole program from nothing** |
+
+**Owner decisions, each asked and answered — do not revisit:** NO Firebase change of any kind ·
+NO login (ungated exactly like Games and the three animation topics) · **NO storage at all**,
+not Firestore and not `localStorage`, so nothing is persisted, every level is always open and
+there is no progress, tick mark or resume · nothing scored, timed or failed ·
+`subtopics-data.js` untouched · strict grammar · three levels to start.
+Because there is no storage there is **no privacy-policy change owed** — there is no new key to
+disclose, which is the one obligation `localStorage` would have carried (§3).
+
+### `MOVE` takes no argument, and that is what makes the difficulty real
+
+The language is the pseudocode Programming already teaches — every control keyword is in
+`PG.tokens` (`app/static/programming/common/draw.js:352`) — plus three world verbs (`MOVE`,
+`TURN LEFT/RIGHT`, `COLLECT`) and two sensors (`IS WALL AHEAD`, `IS SCROLL HERE`).
+
+**`MOVE` moves exactly one tile.** If `MOVE 12` were legal, a twelve-tile corridor would need
+no loop at all; Swift Playgrounds' `moveForward()` takes no argument for the same reason. Each
+level then declares a **`lineLimit`, shown in the goal**, which makes a loop the only option
+rather than merely the tidy one. It is a stated constraint, not a score.
+
+**One divergence from §5d, flagged rather than chosen quietly.** The Programming topic spells
+its counting loop `REPEAT WHILE <condition>` (`loops/lesson.js:274`); Quest spells it
+`REPEAT n TIMES`. `TIMES` is in the taught keyword set, but the *shape* is Quest's own — because
+`REPEAT WHILE i <= 12` needs a counter variable, and Quest's first level teaches a loop
+**before** variables. A child arriving with the topic's spelling is redirected by a diagnostic,
+not met with a parse error. The repeat-until shape is carried over verbatim, including `UNTIL`
+sitting at the same indent as its `REPEAT`, and so is indentation-based blocking with no `END`.
+
+**Indentation is RELATIVE, not absolute**, measured against the enclosing header rather than
+column zero. That is what lets two promises hold at once: `  MOVE` alone is an ordinary
+top-level statement (whitespace-tolerant), while `  MOVE` under `REPEAT 3 TIMES` is that loop's
+body (structure-bearing). Top level is simply "deeper than -1", so one assembler handles every
+depth and a shape cannot work at top level and misbehave one level in.
+
+### The diagnostics are a deliverable, not error handling
+
+Strict grammar means the parser's messages are the *only* feedback a child gets on a typo, so
+every one names the word it did not understand and says what to do instead:
+
+> `MOVE 3 STEPS` → *"I understood `MOVE`, but not `3` or `STEPS`. `MOVE` goes one tile and
+> takes nothing after it. To go three tiles, use `REPEAT 3 TIMES` with `MOVE` indented under
+> it."*
+
+Tolerant of case and whitespace; intolerant of filler words, with no synonym table ("step
+forward thrice" has no end to it). Three things learned while building it, each from a test
+that failed:
+
+- **Transposition needs Damerau, not Levenshtein.** `TRUN` → `TURN` scores 2 under plain
+  Levenshtein — outside any threshold tight enough to stop nonsense on four-letter words — and
+  transposition is the commonest typo a child makes. Widening the threshold would have passed
+  the test and started offering `HERE` for `MOVE`.
+- **A condition is bounded by its closing keyword.** Scanning to end-of-line made `IF IS THEN`
+  reply *"Did you mean `THEN`?"* to a child who had typed exactly that.
+- **Distance 0 is not a typo.** A known keyword in the wrong place gets its own message —
+  *"`TIMES` cannot start a line on its own"* — rather than the false *"I do not know the word"*.
+
+### The three levels, and what each one is built to refuse
+
+| # | Level | Limit | Forces | And refuses |
+|---|---|---|---|---|
+| 1 | The Long Hall | 6 lines | a counting loop | 18 `MOVE` lines + a turn + a collect is 20 lines |
+| 2 | Five Scrolls | 6 lines, **25 actions** | `IF` inside a loop | `COLLECT` on every tile: 32 actions |
+| 3 | The Shifting Dojo | 7 lines, **3 variants** | sensing + `IF/ELSE` + `REPEAT…UNTIL` | any program that counts tiles |
+
+**`actionLimit` exists on level 2 only, and it is what makes that level's lesson true rather
+than merely preferred.** `REPEAT 16 TIMES / COLLECT / MOVE` is three lines, fits the line limit,
+and collects every scroll — so without an action budget the `IF` the level exists to teach would
+be optional. Counting `MOVE`/`TURN`/`COLLECT` and never the tests separates the two programs:
+21 actions against 32.
+
+**Level 3's three dojos are the point of level 3.** Different leg lengths, so a tile-counting
+program fits at most one of them; the only thing that solves all three is feeling for the wall
+and repeating until the scroll is underfoot. Authored and fixed, never random, so a level stays
+reproducible and testable. **Every corner is a RIGHT turn** — with only `IS WALL AHEAD` to go
+on, a left-hand corner cannot be told apart from the way the ninja came, and teaching a child a
+rule that silently fails on some corners would be worse than teaching none.
+
+**Success is judged by RUNNING the program against every variant**, never by matching expected
+text. That is `DesignLesson.meets()`'s rule (§5c, `design/lesson.js:113`) applied again: there
+is more than one right answer and a child who finds a different one is not wrong. A test asserts
+`quest-vm.js` contains no command keyword at all, so a stored answer cannot creep in.
+
+**A blocked `MOVE` and a `COLLECT` on bare floor are not errors.** The ninja does not move, or
+picks nothing up, and the status says so. Punishing *"what happens if I walk into a wall?"*
+would punish the experiment that teaches what `IS WALL AHEAD` is for.
+
+**The fuel budget is mandatory.** A wrong `UNTIL` is the likeliest first bug a child writes, and
+it must stop with *"The program never stopped. Is the UNTIL condition ever true?"* rather than
+freeze the tab.
+
+### The hint lightbulb has no bottom-out level
+
+Three presses: a **question**, then **which concept and why**, then **the shape with the
+specifics blanked**. There is deliberately no fourth. Research on hint systems names the
+"bottom-out hint" — the one that hands over the answer — as a specific failure mode, so a test
+asserts that no hint parses into a program that solves its own level. Hints are authored data in
+the manifest; there is no runtime LLM (§2). The first press reflects what actually went wrong
+when the machine knows (too long, too many actions, never stopped).
+
+### Architecture, and the one trap Quest is exempt from
+
+`quest-lang.js` (tokenizer, parser, diagnostics) and `quest-vm.js` (world, stepping
+interpreter, goal check) are **import-free siblings** so Node can unit-test them for real — the
+`stats-calc.js` / `idle-core.js` / `quiz.js` precedent in §2. All the hard logic lives there;
+`quest-play.js` only wires them to the DOM. **Reference solutions live in `test/fixtures/`,
+never under `app/`** — everything under `app/` is served and a child can open devtools.
+
+**`app/static/quest/draw.js` is an ES MODULE, unlike every lesson script.** Those must be
+classic scripts because `lesson.js` resolves a class off its global lexical binding and an
+`export` breaks that silently (§5b). Quest has its own player with no dynamic class resolution,
+so it imports properly. **Do not copy `globalCtor` into it.**
+
+**The canvas draws no text except a three-word banner.** Every label, goal, status line and
+diagnostic is DOM. That removes §5d's entire class of canvas-text defects — a caption running
+off the left edge, two badges overlapping by 35px — rather than testing for them.
+
+### Traps, and two guards that were wrong first
+
+- **Isometric sizing must reserve space the character occupies above its tile.** The ninja is
+  drawn ~0.8 tiles above its tile centre, more mid-hop. The first `projW` formula also
+  over-estimated board width by one tile.
+- **`fit()`'s `HEADROOM` is a composition choice, not a clipping guard, and was documented as
+  one until a mutation proved otherwise.** On a 660×420 canvas the tile size is width-capped for
+  every board shape, so removing `HEADROOM` entirely still leaves the worst of 552 swept shapes
+  7px inside the canvas. What actually guards against a clipped ninja is the **board-size
+  sweep**, which generates boards rather than using the three authored ones — every authored
+  board has vertical slack that hid the defect. *A guard narrower than the mistake it guards
+  against is worth very little* (§3), for the fourth time in this repo.
+- **"On the canvas" is not "interpolated".** A renderer rounding the ninja's position to the
+  nearest tile — teleporting, the exact thing the owner asked not to see — passed the whole
+  geometry battery, because every frame was still on the board. The easing test now asserts each
+  mid-step sample is strictly between its neighbours and distinct from both endpoints. This is
+  the harness's B1 in Quest's terms: an interpolation that does not interpolate is a bug.
+- **A test asserting a promise can be defeated by the comment documenting it, in both
+  directions.** §5d records a mutation passing because the regex matched a header comment; here
+  the inverse happened — `quest-data.js` names `subtopics-data.js` in the comment recording that
+  it never touches it, so the raw-text scan failed on the documentation of the thing it
+  verified. `stripComments` first, always.
+- **`quest` is a substring of `questions`.** A `/quest/i` scan of `subtopics-data.js` fails on a
+  file full of the word. Match on level slugs and module names.
+- **The collect burst legitimately paints a scroll in the scroll colour**, so a frame taken at
+  the moment of collection has one on screen by design. Counting those as "still on the board"
+  measures the wrong thing.
+
+### The owner's first V&V, and what four invariant batteries could not see
+
+The first build shipped an **isometric** dojo and the owner rejected it on sight, in three
+sentences that were all accurate and none of which any of the 119 tests could express:
+
+| Reported | Cause, in the code | Fix |
+|---|---|---|
+| *"a black cuboid"* | every `#` was drawn. Grids are authored as data for the VM, where `IS WALL AHEAD` only needs "is this tile solid" — so The Long Hall drew all **72** of its wall tiles, **79%** of the board, in one flat fill with no separating stroke | walls **culled to the edge of the floor**: 72 → 17, the Shifting Dojo 46 → 26. The grid data is untouched, so the VM answers exactly as before |
+| *"a chequered walkway"* | the floor was literally `(x + y) % 2` between two greys | **tatami**: one mat colour, heri binding, and the **grain direction** alternating. A chequerboard alternates fill; a floor alternates weave |
+| *"the view should be top and front, not from sideways"* | a 2:1 isometric camera sits over a **corner**, so every corridor ran diagonally and every block showed its left and right faces — there was no front | **three-quarter top-down**, which is defined as the view where both the top and the front of an object are seen at once. East is right, south is down |
+| *"works in all three dojos — what three? I am not understanding"* | the goal named three dojos and the page drew **one**. The other two were declared, judged by `meets()`, and invisible | a **dojo strip**: all three drawn by the same renderer, any one can be put on the stage, and each takes a pass/fail mark after a run |
+
+**The research was done for the language and not for the look, and that is the whole story of
+round one.** Swift Playgrounds' argument-less `moveForward()`, CodeCombat's missing concept
+ladder and the bottom-out-hint literature all shaped §5e above. Prompt 22 §2 got one paragraph
+— "isometric, eased, no sprite assets" — which was executed literally and thinly. The second
+round is grounded instead: three-quarter view is a named projection with a definition that
+matches the owner's words; tatami is a 2:1 mat of igusa rush bound with **heri** in dark green,
+laid so at most three corners meet; shoji is a translucent panel on a **wooden lattice**. None
+of that was invented, which is why it reads as a dojo rather than as "nicer blocks".
+
+**One piece of the new geometry is load-bearing rather than decorative.** A wall rises UP the
+screen, so a wall standing between the camera and the floor covers the tiles the child is
+watching. Walls north of the corridor are full-height shoji; walls **south** of it are drawn as
+a low timber rail. `WALL_LOW` is therefore a correctness constraint, and `D3b` asserts it
+geometrically for every wall of every board rather than trusting the constant.
+
+**Two things were tried and rejected on the picture, not in argument.** A complete perimeter
+ring (instead of culling the ring by the same rule as the interior) framed The Long Hall's thin
+L-shaped floor with a closed rectangle around a large dark middle — it read as a picture frame
+around a hole. And `WALL_TALL` at 1.05 made a back wall, with its own top rail, stand about
+twice the height of the one-tile corridor in front of it. Both were found by rendering the
+frame and looking at it; both are now numbers with a recorded reason.
+
+**The four guards that close it** are `D1`–`D4` in `test_quest.test.js`, each mutated back to
+the owner's exact reported behaviour and each confirmed to fail on it: stop culling → D1;
+restore the two-grey chequerboard → D2; restore the isometric `project()` → D3 **and** D3b;
+make `judgeAll` repeat dojo 1's result three times → D4. `D1` checks culling in **both**
+directions, because culling too much springs a hole in the dojo and that is the uglier failure.
+
+### Round two of the V&V: two more, and both had a measurable cause
+
+| Reported | Cause | Fix |
+|---|---|---|
+| *"for five scrolls the character and scroll are relatively smaller in size compared to other two"* | the actors were sized from the **tile**, and tile size is set by the widest board that must fit. 17 wide → 33px tiles → a **10.3px** ninja; 8 wide → 59px tiles → **18.4px**. The same character at two sizes, decided by a board's aspect ratio | `view.unit`, an actor scale **decoupled from the tile**, floored from the canvas and capped. 13.7 / 13.7 / 16.2px across the three levels |
+| *"I am not liking the purple and black background"* | the stage was a violet-to-near-black slab with a purple room light — inside a white card, on a violet page | a **raked stone garden** (karesansui): light, cool grey-green, with rake lines. Cool against the warm straw floor, so it still throws the tatami forward, which is what the dark slab had been bought for |
+
+**The actor floor is derived from the canvas, not absolute.** An absolute floor would put a
+ninja bigger than the dojo on a 264×168 variant thumbnail; `D5` asserts the thumbnail scales
+down as well as asserting the levels agree.
+
+**One fix made an existing guard useless and it had to be re-aimed.** The headroom assertion
+measured the ninja as `0.52 * view.tw`, which stopped being the ninja's size the moment the
+actors were decoupled from the tile — it still passed, while measuring nothing. *A guard
+narrower than the mistake it guards against is worth very little* (§3); a guard pointed at the
+wrong quantity is worth less. It reads `view.unit` now.
+
+**And a third thing was tried and removed on the picture:** a drop shadow under the whole board.
+The dojo does not fill its bounding box — the walls are culled to the floor's edge — so the
+rectangle showed through the gaps as a grey slab with the dojo sitting crookedly on it.
+
+### Round three: a program that never stops, and a stage that never grew
+
+**The defect the owner hit is the one §5e says must not happen.** They wrote, reasonably:
+
+```
+Repeat
+  if is wall ahead then
+    turn right
+until is scroll here
+collect
+```
+
+Nothing MOVEs, so `IS SCROLL HERE` is never true. **The VM was right** — one loop event, 1000
+tests, `halted === 'fuel'`, `meets` returning `OUTCOME.FUEL`. The *player* then animated all
+1001 of them at the per-event durations: **2 minutes 20 seconds** of a motionless ninja under
+the word "Running...". §5e promises this case "must stop with *The program never stopped…*
+rather than freeze the tab"; the VM kept that promise in microseconds and the player broke it
+in minutes.
+
+**How 127 tests missed it, and the shape of the miss is the lesson:**
+
+| What was asserted | What nothing asserted |
+|---|---|
+| the fuel path — two authored wrong-program fixtures halt on fuel | how **long** those 1001 events take to watch |
+| every step's effect, through the VM, where 1001 steps is microseconds | that a step has a **duration** at all |
+| that `meets` reports `FUEL` | that the **child** is told so before the tab looks dead |
+
+The duration table lived in `quest-play.js` — a page module Node cannot load (§2) — so the one
+number that turns 1001 steps into 140 seconds sat in the one file the suite cannot execute.
+**The fix for the miss is that `EVENT_MS` now lives in `quest-vm.js`** and the player imports
+it, so the cost of watching a program is something a test can assert in seconds. `D7d` fails if
+the player grows a private table again.
+
+**The budget is derived, not chosen.** Across every fixture program on all five boards, a
+legitimate run emits at most **38 events** and goes at most **7** without the world changing.
+`ANIM_EVENTS` is ~5× the first, `PREVIEW_EVENTS` ~3× the second.
+
+**And the obvious implementation would have been wrong.** "Stop when nothing has happened for a
+while" fixes the reported program and misses `REPEAT / TURN LEFT / UNTIL …`, which changes the
+facing on every step and so never looks stuck. `animationPlan` **runs the program headlessly
+first** — the same `run` the goal check already uses, costing microseconds — so every shape of
+spin is caught rather than the one that was reported. `D7c` is that distinction as a test.
+
+### The scroll, and a number that was written twice
+
+"Make the scroll for all the quests a tad bit smaller" (owner, 2026-11-21): `SCROLL_R`
+0.17 → **0.15**, taking the drawn scroll from 22.2px to 19.6px on every level. Tile, `TILT` and
+the ninja are untouched.
+
+**The radius was written at both of its use sites** — `drawScroll` and the collect burst — so
+changing one would have left the scroll *popping at a different size than it sat at*. In a
+still frame that is invisible; in motion it reads as the scroll jumping at the moment of
+collection. It is one named constant now, and `D14` asserts the two agree **from the recorded
+draw calls**, so a second copy reintroduced anywhere still fails.
+
+`D8b`'s scroll floor reads `SCROLL_R` rather than a copied `0.17` — the same copied-number
+mistake that had it reporting a 20px ninja for a 24px one.
+
+### A layout change for one pane breaking a different one
+
+Widening the stage to `col-lg-8` narrowed the editor to `col-lg-4`, and the command reference
+began **wrapping its commands** — `REPEAT 5 TIMES` across two lines reads as two commands, and
+that table is the only place a child can look up what the language is.
+
+The commands are pinned (`white-space: nowrap` on both the cell and the `<code>`), and the
+table carries **its own horizontal scroll** rather than letting the page scroll sideways (§9).
+`D13b` adds the half that `nowrap` alone does not give: a width budget, measured with the
+harness's own text metric at the declared font size, so a command long enough to force the
+column open fails instead of silently widening it. `D13c` asserts the two column classes
+**together**, because changing one without the other is what produced the defect.
+
+### The blank pane, and the excuse that was not true
+
+`quest-play.js` imported **`uniformTile`** from `draw.js`. The round before had renamed that
+export to `gameTile` and updated `draw.js` and the test file — but not the player. A missing
+named export is a **load-time `SyntaxError`**: the module never evaluates, no
+`DOMContentLoaded` handler is registered, nothing is ever drawn. The owner saw an empty
+right-hand pane. **The suite was 555 green while the page was dead.**
+
+The excuse available was §2 — a page module Node cannot load. **It was not true, and had not
+been for some time.** Everything Quest's player imports (`quest-lang`, `quest-data`,
+`quest-vm`, `draw.js`, `flow.js`) is free of the CDN. The player was never actually unloadable;
+it was merely never loaded. Every assertion about it was a **source-text regex**, which is the
+exact failure §4's test rule describes: *"a behaviour covered only that way is not covered at
+all."*
+
+`D12` **boots it** — a stub DOM, a stub canvas backed by the shared recorder, and the
+`DOMContentLoaded` handler fired by hand — then asserts the canvas was sized, the first frame
+drew a floor and a ninja, and the goal text is not blank. It catches a renamed export, a syntax
+error, a throw inside `init()`, a canvas never sized, and a frame that paints nothing. Both
+mutations confirm it: restoring the `uniformTile` import fails `D12` **and** `D12b`; a throw
+inside `sizeStage()` fails `D12`. `D12b` additionally resolves every named import against its
+target module, so a broken import reports one line instead of a stack trace.
+
+**The general lesson, and it applies beyond Quest:** "the harness cannot load it" is a claim
+with an expiry date. It was true when `lesson.js` resolved classes off the global binding; it
+stopped being true for this module and nobody re-checked. Twelve of the other page modules
+under `app/js/` are CDN-free today and are still asserted only as text.
+
+### Telling the child their program has no MOVE
+
+The owner's program was *correct about the ninja not moving* — it contains no `MOVE`. The
+defect was that Quest never said so. It answered **"Is the UNTIL condition ever true?"**, which
+points at the `UNTIL` — and the `UNTIL` was fine. Making that answer arrive in 3.4s instead of
+140s (round four) fixed the symptom and left the child sent the wrong way.
+
+`stallReason()` now says **why** a program never stopped, derived from **what actually ran**:
+
+| Reason | When | What it says |
+|---|---|---|
+| `noAction` | nothing the ninja can do ever executed | *"the ninja never moved, turned or collected anything … Does the loop need a `MOVE` inside it?"* |
+| `noMove` | it turned or tried, but never travelled | *"`IS SCROLL HERE` is asked about the same square every time."* |
+| `untilNeverTrue` | it did travel and still never ended | the original question, which is the right one **for that program** |
+
+**Derived from running it, never from reading the text for a `MOVE` keyword** — a program can
+contain `MOVE` on a line that never executes, and telling that child "you have no MOVE" would
+be a second wrong answer. The hint's first press splits the same way, or the one feature a
+stuck child reaches for repeats the wrong direction.
+
+### The actors, and the stage they stand in
+
+Asked for twice. First *"for five scrolls the character and scroll are relatively smaller in
+size compared to other two"* — the actors were sized from the **tile**, and tile size is set by
+the widest board that must fit: 17 wide gave 33px tiles and a **10.3px** ninja, 8 wide gave 59px
+and **18.4px**. Then *"increase the size of player and scroll for all of the quest (you will
+have to adjust the surroundings too)"*, and the parenthesis is the important half.
+
+| | Before | After |
+|---|---|---|
+| what decides what | board → tile → character | **character → tile → canvas** |
+| tile | **33 / 42 / 64px**, one per board | **43px, solved from a 24px ninja** |
+| ninja body | 10.3 / 13.1 / 18.4px | **24.5px on every level** |
+| ninja height vs its square | 1.9 tiles — the hood stood 24.3px clear | **35.1px in a 37px square** |
+| stage | fixed 660×420 | the canvas each board needs, in a `col-lg-8` column |
+
+**FOUR ATTEMPTS AT THIS WERE WORKAROUNDS, and the owner said so each time — "why are you
+doing workarounds instead of proper fixes".** They all shared one mistake: **the tile came
+first and the character was made to suit it.**
+
+| Attempt | What it did | What the owner saw |
+|---|---|---|
+| actors sized **from** a per-board tile | the original | 10.3px ninja on Five Scrolls, 18.4px on the Shifting Dojo |
+| actors sized **independently** of the tile | round three | a 35.5px shadow in a 33px tile — "crossing square boxes" |
+| one uniform tile, actors a fraction of it | round five | nothing crossed sideways; the hood still stood **24.3px above a 25.8px-deep square** |
+| | | *"the character and scroll still do not fit in the square box"* |
+
+**THE DEPENDENCY IS NOW INVERTED, which is what was actually asked for.** `ACTOR_BODY_PX = 24`
+is the one chosen number; `tileForActor()` solves the tile that seats a ninja that size, and
+the canvas follows from the board at that tile. A dojo square is big enough for the character
+standing on it **by construction**, not by a bound rechecked every time a number moves. Ask for
+a bigger ninja and the squares grow; `D10b` asserts exactly that.
+
+**The binding dimension is the tile's screen DEPTH, never its width** — the figure is 1.79
+body-units tall and 1.25 wide, so depth runs out first in any foreshortened view. That is also
+why `TILT` went to **0.86**: a shallower tile is a smaller box to stand in. The view stays a
+view because the walls have height and a front face; the depth never came from squashing the
+floor. And the figure's **bounding box is centred on the tile** — it is taller above the centre
+than below, so drawing it on the centre put 2px of hood outside the square even once the total
+height fitted.
+
+The ninja is redrawn stockier to match: the same visual mass in a shape wider than it is tall,
+which is what a character seen from above and in front looks like anyway. `NINJA` holds the
+proportions, the tile is solved from those same numbers, and `D8b` asserts the size through
+them rather than through a formula copied out of the drawing — the previous version carried
+`1.04` after the body became `1.25` and would have gone on reporting a 20px ninja for a 24px
+one.
+
+The stage column went `col-lg-7` → **`col-lg-8`**: 17 columns at a 43px tile need 837px, and
+that was never coming out of a 660px canvas.
+
+**TWO ATTEMPTS AT THIS WERE WORKAROUNDS, and the owner said so: "why are you doing
+workarounds instead of proper fixes."** Both were, and they had one cause between them — **the
+tile size was derived per level**, from whatever fitted that board into a fixed canvas. 17, 13
+and 8 columns wide gave 33, 42 and 64px tiles, and every size defect in Quest fell out of that:
+
+| Attempt | What it did | What it broke |
+|---|---|---|
+| actors sized **from** the tile | the original | 10.3px ninja on Five Scrolls, 18.4px on the Shifting Dojo |
+| actors sized **independently** of the tile | round three | equal everywhere, and a 35.5px shadow and 33.5px scroll **inside a 33px tile** — "crossing square boxes" |
+
+While the tile varied, every actor size was a forced choice between *same everywhere* and *fits
+the tile*, and each attempt picked one. **The tile is uniform across the whole game now**, taken
+from the widest board the manifest declares (`widestBoard(LEVELS)` → 17 → 38px), and each board
+gets the canvas it needs at that tile rather than being squeezed into a shared one. Both
+properties hold together and `D9b` asserts they cannot come apart again.
+
+`ACTOR_TILES = 1.9` is bounded by the **widest thing drawn**, which is the ground shadow at
+`2 × 0.78 × 0.3 = 0.468` of the actor unit — 0.89 of a tile. The body (0.59) and the scroll
+(0.84) follow.
+
+**A bigger sprite could not have done it alone.** The tile is bound by WIDTH on all five
+boards, so on a fixed 420px stage Five Scrolls' three rows sat in ~290px of empty garden that
+nothing could grow into. `stageHeight()` sizes the canvas to the board and the player calls it
+whenever the stage changes dojo; `D8` asserts the dojo occupies at least 62% of its stage.
+
+**And `D9` was wrong on its first writing, in the way this repo keeps re-learning.** It
+recomputed each actor part's width from the drawing arithmetic — *including the cap on the
+scroll glow* — so deleting that cap from the renderer left the test computing the capped figure
+and passing. A guard that mirrors the implementation cannot see the implementation change. It
+measures the **recorded draw calls** now, and `D9a` additionally asserts that the two
+deliberately-adjacent scrolls on Five Scrolls stay two scrolls. *A guard narrower than the
+mistake it guards against is worth very little* (§3) — this is the fifth time.
+
+**Two guards had to be re-aimed rather than added**, which is the recurring cost of changing a
+quantity a test was pointed at:
+- the headroom assertion measured the ninja as `0.52 * view.tw`. Once actors stopped being
+  tile-sized it still passed while measuring nothing. It reads `view.unit` now, and `fit()`
+  reserves the actor's headroom explicitly instead of assuming the ring wall is always taller.
+- `D5` compared `unit` to `tw` and failed the moment the actors grew — while the ninja still
+  occupied barely half a tile. `unit` is a scale factor, not a width. It measures the **drawn
+  footprint** now, which is the quantity it was defending all along.
+
+**The shared harness gained `strokeRect` and the two gradient factories** (V0: extend it, never
+build a second recorder). This was not cosmetic — a context missing `strokeRect` **throws**, so
+the sweep would have reported a crash where a layout problem was the thing being looked for.
+
+**The geometry is verified by replaying real coordinates**, not only by assertion — §5c's lesson
+applied again. The sweep is derived from the level manifests and the solution fixtures (every
+level × every variant × every fixture program × 15 step counts × 2 interpolation points, ~780
+frames) and run through the shared harness's six layout invariants. `test/helpers/lesson-harness.js`
+gained an exported `recorder` plus `roundRect`/`ellipse` for this; **extending it was required
+rather than optional** (V0), because two recording contexts would mean the invariants judged two
+different approximations of a canvas.
+
+---
+
 ## 6. Content pipeline (dev time only)
 
 `doc/questionnaire/*.md` (question file + answer file pairs) → `npm run build:content` →
@@ -735,7 +1195,10 @@ would be an open relay on the owner's Gmail.
 npm test          # node --test — runs test/*.test.js
 ```
 
-**414 pass, 0 fail, 0 todo** across 27 test files. Every prompt/task ships with a unit or mock test
+**561 pass, 0 fail, 0 todo** across 28 test files. (Two of those 561 are `test/helpers/`
+and `test/fixtures/` modules: `node --test` treats every `.js` under `test/` as a test file and
+counts a data-only module as one trivially passing case. Pre-existing — `lesson-harness.js` has
+always been counted this way.) Every prompt/task ships with a unit or mock test
 as part of its done-criteria. **No test touches the network** — OpenAI and EmailJS are mocked.
 
 **Firestore rules are tested against the emulator in CI only** (`.github/workflows/rules.yml`,

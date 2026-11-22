@@ -7,6 +7,7 @@ import { param, SUBJECTS, isValidGrade } from './flow.js';
 import { MIN_GRADE as CONTROL_LOGIC_MIN_GRADE } from './control-logic-data.js';
 import { MIN_GRADE as ELECTRICAL_DESIGN_MIN_GRADE } from './electrical-design-data.js';
 import { MIN_GRADE as PROGRAMMING_MIN_GRADE } from './programming-data.js';
+import { MIN_GRADE as QUEST_MIN_GRADE } from './quest-data.js';
 
 function card({ icon, color, title, desc }, onclick) {
   const col = document.createElement('div');
@@ -84,6 +85,23 @@ async function init(root) {
       { icon: 'fa-laptop-code', color: 'success', title: 'Programming',
         desc: 'Variables, decisions and loops: watch a program run, then build it yourself' },
       () => { location.href = `pages/programming.html?grade=${grade}`; },
+    ));
+  }
+
+  /* Quest (2026-11-21) — an eighth tile, after Programming. The Games flow again
+     (topics -> quest -> quest-play), and the APPLIED end of the Programming topic: that one
+     teaches variables, decisions and loops by watching a program and then building one
+     statement, and here the child writes a whole program to move a ninja through a dojo.
+     The ladder is watch -> build -> write.
+
+     Like all three siblings it is Learn-only in the sense that matters: it writes NOTHING —
+     no Firestore, no localStorage, no progress, nothing scored — and needs no login. Its
+     floor is its own constant, read here rather than hardcoded, exactly as above. */
+  if (grade >= QUEST_MIN_GRADE) {
+    grid.appendChild(card(
+      { icon: 'fa-user-ninja', color: 'danger', title: 'Quest',
+        desc: 'Write code to send a ninja after the scroll: loops, tests and a dojo that changes shape' },
+      () => { location.href = `pages/quest.html?grade=${grade}`; },
     ));
   }
 

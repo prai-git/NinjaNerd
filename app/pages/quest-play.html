@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <base href="../" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NinjaNerd — Quest</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <link rel="stylesheet" href="assets/css/site.css" />
+
+  <style>
+    /* The canvas draws in fixed logical coordinates and scales down on narrow screens, the
+       same arrangement lesson.html uses. CLAUDE.md §9: wide content must never make the page
+       scroll sideways. */
+    .quest-stage {
+      background: #eaeee9;
+      border: 1px solid #d5dbd4;
+      border-radius: 12px;
+      padding: 8px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 200px;
+    }
+    /* The canvas carries its NATURAL size — the renderer sizes it to the board at the game's
+       one tile size — and CSS only ever scales it down on a narrow screen. Scaling down
+       applies to every level equally, so the uniform tile survives it. */
+    #questCanvas { max-width: 100%; height: auto; display: block; }
+
+    /* The editor. Deliberately a plain monospace textarea: a live syntax-highlighted editor
+       needs a transparent-textarea-over-<pre> overlay with scroll syncing, which is real
+       complexity and mobile-fragile. The coloured listing with the running line highlighted
+       is drawn beside it instead (#nn-listing). Flagged in prompt 22 §2. */
+    #nn-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px;
+      line-height: 1.6;
+      tab-size: 2;
+      min-height: 210px;
+      border-radius: 10px;
+      resize: vertical;
+    }
+
+    /* The running listing: one row per code line, current line highlighted. Colours are the
+       Programming topic's PG.COLORS so Quest looks like the topic it continues. */
+    .nn-listing {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.75;
+      background: #f8f9fa;
+      border-radius: 10px;
+      padding: 8px 10px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .nn-listing .ln { display: flex; gap: 10px; border-radius: 6px; padding: 0 6px; white-space: pre; }
+    .nn-listing .ln.on { background: #e7f1ff; box-shadow: inset 2px 0 0 #0d6efd; }
+    .nn-listing .no { color: #adb5bd; min-width: 1.4em; text-align: right; }
+    .nn-listing .kw { color: #6f42c1; font-weight: 700; }
+    .nn-listing .num { color: #0d6efd; }
+
+    /* Diagnostics. The owner's strict-grammar decision makes these the only feedback a child
+       gets on a typo, so they are styled to be read, not dismissed. */
+    .nn-diag { border-left: 3px solid #dc3545; background: #fff6f6; border-radius: 0 8px 8px 0;
+      padding: 8px 11px; margin-bottom: 8px; }
+    .nn-diag .at { font-size: .72rem; font-weight: 700; color: #dc3545; letter-spacing: .05em; }
+    .nn-diag .msg { font-size: .9rem; line-height: 1.5; margin-top: 2px; }
+    .nn-diag code { background: #ffe3e3; border-radius: 4px; padding: 1px 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85em; }
+
+    .nn-hint { border-left: 3px solid #e67e22; background: #fff8f0; border-radius: 0 8px 8px 0;
+      padding: 10px 12px; margin-top: 10px; font-size: .9rem; line-height: 1.55; }
+    .nn-hint pre { margin: 8px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px; background: #fff; border-radius: 8px; padding: 8px 10px; }
+    .nn-hint code { background: #ffeeda; border-radius: 4px; padding: 1px 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85em; }
+
+    /* The command reference. A COMMAND MUST NEVER WRAP: `REPEAT 5 TIMES` broken across two
+       lines reads as two commands, and this table is the only place a child can look up what
+       the language actually is. The description column still wraps — it is prose.
+
+       The column narrowed from col-lg-5 to col-lg-4 when the stage was widened to seat the
+       dojo, which is when the wrapping appeared. Per CLAUDE.md §9 the table scrolls inside
+       its own container if it ever outgrows the column, so the PAGE never scrolls sideways. */
+    .nn-ref-scroll { overflow-x: auto; }
+    .nn-ref { font-size: .82rem; }
+    .nn-ref code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #6f42c1; font-weight: 600; background: #f3f0ff; border-radius: 4px; padding: 1px 5px;
+      white-space: nowrap; }
+    .nn-ref td { padding: 2px 10px 2px 0; vertical-align: top; }
+    .nn-ref td:first-child { white-space: nowrap; }
+
+    .nn-status { font-size: .95rem; font-weight: 600; min-height: 1.5em; }
+
+    /* The dojo strip. Only a level that declares variants renders one, and when it does,
+       every variant is DRAWN — by the same renderer that draws the stage, so a thumbnail
+       cannot describe a dojo the child would not recognise on opening it. Added after the
+       owner's V&V: the goal said "all three dojos" on a page showing one. */
+    .nn-dojos { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .nn-dojo {
+      background: #fff; border: 2px solid #dee2e6; border-radius: 10px;
+      padding: 5px 5px 3px; cursor: pointer; line-height: 1; transition: border-color .15s, transform .15s;
+    }
+    .nn-dojo:hover { transform: translateY(-2px); }
+    .nn-dojo.on { border-color: #0d6efd; box-shadow: 0 2px 10px rgba(13,110,253,.22); }
+    .nn-dojo canvas { display: block; border-radius: 6px; width: 132px; height: 84px; }
+    .nn-dojo .cap {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: .72rem; font-weight: 700; color: #495057; padding: 4px 2px 0;
+    }
+    .nn-dojo .pip { font-size: .8rem; color: #adb5bd; }
+    .nn-dojo .pip.ok { color: #198754; }
+    .nn-dojo .pip.no { color: #dc3545; }
+  </style>
+</head>
+<body>
+  <div id="nn-header" data-nn-header></div>
+
+  <!-- Modelled on pages/lesson.html, but a Quest is not a lesson: the child WRITES the
+       program rather than stepping a finished one, so the left column is an editor and the
+       controls are Run / Step / Reset plus the hint lightbulb.
+
+       Nothing here is scored, timed or failed (owner, 2026-11-21), so there is no score, no
+       timer, no attempt count and no game-over. -->
+  <main class="container-fluid py-3">
+    <div id="nn-quest-play" class="row g-3">
+
+      <!-- ---- the program ---- -->
+      <div class="col-lg-4">
+        <div class="card h-100">
+          <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+            <h6 class="mb-0"><i class="fas fa-code me-2"></i>Your program</h6>
+            <button id="nn-hint" type="button" class="btn btn-warning btn-sm" title="Stuck? Get a nudge">
+              <i class="fas fa-lightbulb me-1"></i><span id="nn-hint-label">Hint</span>
+            </button>
+          </div>
+          <div class="card-body">
+            <textarea id="nn-code" class="form-control" spellcheck="false"
+              aria-label="Your Quest program"></textarea>
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+              <button id="nn-run" type="button" class="btn btn-success btn-sm">
+                <i class="fas fa-play me-1"></i>Run
+              </button>
+              <button id="nn-step" type="button" class="btn btn-primary btn-sm">
+                <i class="fas fa-forward-step me-1"></i>Step
+              </button>
+              <button id="nn-reset" type="button" class="btn btn-outline-secondary btn-sm">
+                <i class="fas fa-rotate-left me-1"></i>Reset
+              </button>
+            </div>
+
+            <div id="nn-messages" class="mt-3"></div>
+
+            <details class="mt-3">
+              <summary class="text-muted small">Commands you can use</summary>
+              <div class="nn-ref-scroll mt-2">
+              <table class="nn-ref mb-0">
+                <tr><td><code>MOVE</code></td><td>walk one tile forward</td></tr>
+                <tr><td><code>TURN LEFT</code><br><code>TURN RIGHT</code></td><td>turn on the spot</td></tr>
+                <tr><td><code>COLLECT</code></td><td>pick up the scroll under your feet</td></tr>
+                <tr><td><code>IS WALL AHEAD</code></td><td>true if the next tile is a wall</td></tr>
+                <tr><td><code>IS SCROLL HERE</code></td><td>true if a scroll is under your feet</td></tr>
+                <tr><td><code>REPEAT 5 TIMES</code></td><td>run the indented lines five times
+                  <span class="text-muted">&rarr; for</span></td></tr>
+                <tr><td><code>REPEAT</code> &hellip; <code>UNTIL</code></td><td>repeat until a test is true,
+                  checked after each pass <span class="text-muted">&rarr; do / while</span></td></tr>
+                <tr><td><code>IF</code> &hellip; <code>THEN</code><br><code>ELSE</code></td><td>run the indented
+                  lines only when the test holds <span class="text-muted">&rarr; if / else</span></td></tr>
+              </table>
+              </div>
+              <p class="text-muted small mt-2 mb-0">
+                Indent the lines that belong inside a <code>REPEAT</code> or an <code>IF</code>.
+                Upper or lower case both work. <code>#</code> starts a note the ninja ignores.
+              </p>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---- the world ----
+           col-lg-8, widened from col-lg-7 on 2026-11-21. Not cosmetic: the tile size is
+           solved from the character (draw.js), and a 17-column board at a tile big enough for
+           a 24px ninja needs 837px. The editor is a plain monospace textarea with short lines
+           and loses nothing by the swap. -->
+      <div class="col-lg-8">
+        <div class="card h-100">
+          <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <h6 class="mb-0">
+              <i id="nn-level-icon" class="fas me-2"></i><span id="nn-level-name"></span>
+            </h6>
+            <a id="nn-back-quest" href="index.html" class="btn btn-light btn-sm">
+              <i class="fas fa-arrow-left"></i> Back to Quest
+            </a>
+          </div>
+          <div class="card-body">
+            <p class="mb-1"><strong id="nn-goal"></strong></p>
+            <p class="text-muted small" id="nn-limits"></p>
+
+            <div id="nn-dojos" class="nn-dojos d-none"></div>
+
+            <div class="quest-stage mb-2">
+              <canvas id="questCanvas" width="837" height="232"></canvas>
+            </div>
+
+            <p id="nn-status" class="nn-status text-muted"></p>
+            <div id="nn-listing" class="nn-listing d-none"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <div id="nn-footer" data-nn-footer></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/js/auth-state.js"></script>
+  <script src="assets/js/toast.js"></script>
+  <script src="assets/js/layout.js"></script>
+  <script type="module" src="js/auth.js"></script>
+  <script type="module" src="js/quest-play.js"></script>
+</body>
+</html>
