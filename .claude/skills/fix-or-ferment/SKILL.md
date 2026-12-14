@@ -63,10 +63,8 @@ modes. The skill ends with the summary table plus an explicit request:
 
 ## 1. Confirm the branch
 
-```bash
-git rev-parse --abbrev-ref HEAD
-git status --porcelain
-```
+Run [`scripts/branch-check.sh`](scripts/branch-check.sh). It prints the branch and the dirty
+files, and exits non-zero when HEAD is not `ninjanerd-static` — it refuses rather than switching.
 
 Then **ask the user**, every run, even when already on the right branch:
 
@@ -102,10 +100,8 @@ Launch three Haiku subagents **in one message**:
 Also capture the regression-evidence snapshot in the main session (cheap, and step 5
 needs it):
 
-```bash
-node --test --test-reporter=tap 2>/dev/null | grep -E "^ok |^not ok " \
-  | sed -E 's/^(not )?ok [0-9]+ - //' | sort > /tmp/nn-baseline-tests.txt
-wc -l < /tmp/nn-baseline-tests.txt
+```
+scripts/test-names.sh capture /tmp/nn-baseline-tests.txt
 ```
 
 ### Verification contract — what the main session asserts
@@ -257,19 +253,26 @@ So, when the change touches behaviour:
 A test that passes against a broken implementation is worse than no test — it is a false
 guarantee. After writing it, verify it actually bites:
 
-```bash
-# in the WORKING TREE, deliberately and temporarily
-git diff --stat                      # note the clean starting point
-# ...break the implementation the new test targets...
-node --test test/<the-new-file>.test.js    # MUST fail, and for the right reason
-git checkout -- <the-broken-file>          # restore
-git diff -- <the-broken-file>              # MUST be empty
-node --test test/<the-new-file>.test.js    # MUST pass again
+Write the mutations as a spec and run
+[`scripts/mutation-proof.mjs`](scripts/mutation-proof.mjs):
+
+```
+node scripts/mutation-proof.mjs <spec.mjs>
 ```
 
-If a mutation cannot be reverted cleanly, do the mutation in a scratchpad copy of the repo
-instead. **Never leave a deliberate mutation in the working tree** — confirm with `git diff`
-before moving on, and report the mutation and its revert in the summary.
+The spec declares, per mutation, the files it edits, how it makes the defect, and what counts
+as caught; [`scripts/mutations/page-sweep.mjs`](scripts/mutations/page-sweep.mjs) is a worked
+example. **Require `survivors 0` and `copy restored: yes`.**
+
+**The harness never writes to the repository.** It copies `app/`, `test/`, `tools/`,
+`package.json` and these scripts into a throwaway directory under the system temp dir, links
+`node_modules`, and mutates there; the command runs with `cwd` and `NN_ROOT` set to the copy.
+No file under the real `app/` is ever opened for writing, so an interrupted run cannot leave a
+mutated file behind. It also never calls git for a revert — `git checkout -- <file>` restores
+`HEAD`, which on uncommitted work would discard the change under test along with the mutation.
+
+**If every mutation blames the same test, suspect the harness before believing the result.**
+Report each mutation and the guard that caught it in the summary.
 
 **When fixing a defect the owner reported, mutate back to THEIR defect, not to an
 approximation of it.** This is the step that keeps being skipped, and it has now failed four
@@ -281,6 +284,10 @@ the child has dropped a block. In both cases the guard looked reasonable and was
 Revert to the exact reported behaviour, watch the new test fail, and only then keep it.
 
 ### V. The verification sweep — MANDATORY for canvas, page or control work
+
+**V0–V4 are the canvas/manifest battery and may legitimately not apply** — to a head-tag edit,
+for example. **V5 always applies**, to any change that touches a served file, markup-only ones
+included. Never report a change as verified without it.
 
 **The do-verify loop does not close until every row below has run and produced its evidence.**
 Not "consider doing this". Run it, paste the numbers, and if a row is red, fix the code — never
@@ -358,7 +365,7 @@ Worked example throughout: `test/test_programming.test.js` + `test/helpers/lesso
 
 | | |
 |---|---|
-| Action | Revert each row of the DEFECT LEDGER (below V5), one at a time, and record which test fires. |
+| Action | Revert each row of the DEFECT LEDGER (below V6), one at a time, and record which test fires. |
 | Assert | **Every row is caught.** A `SURVIVED` row means the battery does not cover it. |
 | Command | revert one row, `node --test test/test_<topic>.test.js`, restore from a backup copy, repeat |
 | Evidence | The ledger table with the catching test named per row, and `diff -rq` proving the tree was restored. |
@@ -369,7 +376,39 @@ four times: a "text centre covered" rule passed when the real over-paint was re-
 a fresh-instance mode comparison passed when the real watch-after-build bug was re-introduced.
 Both guards looked reasonable and were worth nothing.
 
-**V5 — HAND-OFF: serve it with caching made impossible**
+**V5 — LOAD EVERY PAGE, EVERY ASSET, EVERY MODULE**
+
+| | |
+|---|---|
+| Action | Run [`scripts/page-sweep.sh`](scripts/page-sweep.sh). |
+| Assert | `failures 0` on all three lines, and exit 0. |
+| Evidence | The three `swept`/`failures` counts, plus the `cdn-skipped` module list. |
+| Red | Any non-zero failure count → **fix the code**. A `pages swept` count below `ls app/pages/*.html | wc -l` + 1 means the sweep stopped enumerating — fix that first. |
+
+Pages are enumerated from `app/` by the script, so the sweep cannot be narrowed to a typed list.
+
+| What it checks | Why that check is in the sweep |
+|---|---|
+| every page: `200`, `text/html`, non-empty body | a page nobody loaded is a page nobody verified |
+| `<base>` present and ahead of the first `<link>`/`<script>` | a `<base>` parsed late resolves every relative URL from the host root |
+| non-empty `<title>`, favicon `<link>` | the head contract `test_smoke`/`test_layout` assert on disk, confirmed on the wire |
+| every same-origin `href`/`src`, resolved against that page's own `<base>` | a path that resolves cleanly but points at nothing is invisible until someone clicks it |
+| every module under `app/js/` is `import()`ed | a missing named export is a load-time `SyntaxError`: the module never evaluates, no `DOMContentLoaded` handler registers, the page renders blank and the suite stays green |
+
+Modules importing the Firebase SDK by `https://` URL cannot load under Node and are reported as
+`cdn-skipped`, not as failures. Prove the sweep bites before trusting it:
+
+```
+node scripts/mutation-proof.mjs scripts/mutations/page-sweep.mjs
+```
+
+**State the boundary in the summary.** The sweep proves a page is *served, complete and
+loadable* and that a module *evaluates*. It does not execute page JavaScript against a real DOM,
+so it cannot show that a grid renders, a click works or a canvas draws, and a throw inside an
+`init()` registered on `DOMContentLoaded` will not surface. Say which of the two you did; an HTTP
+sweep alone does not support the claim "existing functionality verified".
+
+**V6 — HAND-OFF: serve it with caching made impossible**
 
 | | |
 |---|---|
@@ -420,15 +459,17 @@ was caught.
 - `comm -23` in step 5 covers the other direction: no test name silently disappears.
 
 **What this still cannot do.** The battery raises the floor from 3% of states to all 592, and it
-cannot judge whether a lesson *teaches* well. That is why V5 exists and why the owner's eye
+cannot judge whether a lesson *teaches* well. That is why V6 exists and why the owner's eye
 remains the last gate.
 
 ### While implementing
 
 - **Match the surrounding code** — comment density, naming, idiom. These files carry dense
   explanatory comments recording *why*; keep writing them.
-- **Never delete a file without explicit confirmation.** Temporary files *you* created are
-  yours to clean up.
+- **Never delete a file from the workspace or the repository without explicit confirmation —
+  including a file you created yourself.** Ask, every time, and name the file. Keep scratch
+  artefacts outside the workspace (`${TMPDIR}`, `/tmp`) so there is nothing in the repo to tidy;
+  anything that belongs to this skill lives in `scripts/`, which is permanent.
 - **Flag any forced divergence in a comment** at the point of divergence, rather than
   quietly choosing something.
 
@@ -551,14 +592,13 @@ the two sides proves nothing.
 
 Then add the regression-evidence assertion:
 
-```bash
-node --test --test-reporter=tap 2>/dev/null | grep -E "^ok |^not ok " \
-  | sed -E 's/^(not )?ok [0-9]+ - //' | sort > /tmp/nn-post-tests.txt
-comm -23 /tmp/nn-baseline-tests.txt /tmp/nn-post-tests.txt   # MUST be empty
-wc -l < /tmp/nn-baseline-tests.txt /tmp/nn-post-tests.txt
+```
+scripts/test-names.sh capture  /tmp/nn-post-tests.txt
+scripts/test-names.sh compare  /tmp/nn-baseline-tests.txt /tmp/nn-post-tests.txt
 ```
 
-`comm -23` lists tests that existed at baseline and are **gone now**. It must be empty.
+`compare` lists tests that existed at baseline and are **gone now**, and exits non-zero if
+there are any. That list must be empty.
 This is the concrete evidence that existing features are intact: no test was deleted,
 renamed away, or converted to `skip`/`todo` to make a change pass.
 
@@ -736,7 +776,10 @@ exactly as §14 does.
 - **Retire, don't delete.** Historically by prepending `obs_` via `git mv` to preserve
   history. The legacy tree is gone, so the mechanism rarely applies, but the rule it serves —
   no file disappears without the owner's explicit confirmation — is in full force.
-- **Temporary or stale files that you created are yours to delete.** Clean up after yourself.
+- **Never delete a file from the workspace or the repository, even one you created yourself.**
+  Ask for confirmation and name the file. Write scratch artefacts to `${TMPDIR}`/`/tmp`, never
+  into the workspace. *(This supersedes the earlier "temporary files you created are yours to
+  delete".)*
 - **Ask rather than guess.** Use `AskUserQuestion` for real decision forks, especially where
   a static-platform constraint forces a divergence from the legacy app.
 - **After any push, proactively confirm `main` is unchanged** (`git log --oneline -1
@@ -756,6 +799,9 @@ about. If you cannot point to where a choice came from, you have invented it —
 
 ## Reference
 
+- [`scripts/`](scripts/README.md) — every procedure in this skill as a runnable script
+  (`branch-check`, `test-names`, `serve-fresh`, `page-sweep`, `mutation-proof`). The steps above
+  link to them individually; `scripts/README.md` is the index and the mutation-spec format.
 - `reference/baseline.md` — the frozen GREEN baseline: test counts, corpus size, and the
   `check:arithmetic` figures that step 2 and step 5 compare against. The 30-id allowlist it
   used to carry is gone; the tool classifies those statements itself as of 2026-10-30.
