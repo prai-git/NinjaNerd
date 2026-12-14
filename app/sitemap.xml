@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sitemap for https://ninjanerd.ai/ (added 2026-12-14).
+
+     ONLY the URLs that render content on arrival are listed. Every other page calls
+     location.replace('index.html') when there is no valid ?grade= (topics.js:29,
+     games.js:29, control-logic.js:36, electrical-design.js:41, programming.js:42), is a
+     player that needs ?lesson=/?level=/?game=, or sits behind requireLogin(). Listing a
+     URL that bounces would ask Google to index a redirect to the home page.
+
+     topics.html appears once per grade because each ?grade=N is a distinct page; the
+     bound comes from MIN_GRADE/MAX_GRADE in app/js/flow.js:21-22, and test_seo.test.js
+     reads those constants rather than trusting the seven lines below.
+
+     No <lastmod>, <changefreq> or <priority>. There is no build step that would keep a
+     date honest, and a stamped date that is not the real modification date is worse than
+     none -- Google discounts the whole file once it catches one. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://ninjanerd.ai/</loc></url>
+  <url><loc>https://ninjanerd.ai/pages/topics.html?grade=1</loc></url>
+  <url><loc>https://ninjanerd.ai/pages/topics.html?grade=2</loc></url>
+  <url><loc>https://ninjanerd.ai/pages/topics.html?grade=3</loc></url>
+  <url><loc>https://ninjanerd.ai/pages/topics.html?grade=4</loc></url>
+  <url><loc>https://ninjanerd.ai/pages/topics.html?grade=5</loc></url>
+  <url><loc>https://ninjanerd.ai/pages/topics.html?grade=6</loc></url>
+  <url><loc>https://ninjanerd.ai/pages/topics.html?grade=7</loc></url>
+  <url><loc>https://ninjanerd.ai/pages/privacy.html</loc></url>
+  <url><loc>https://ninjanerd.ai/pages/terms.html</loc></url>
+  <url><loc>https://ninjanerd.ai/pages/contact_us.html</loc></url>
+</urlset>

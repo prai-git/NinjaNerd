@@ -1,0 +1,14 @@
+# robots.txt for https://ninjanerd.ai/ (added 2026-12-14)
+#
+# Everything is crawlable. Pages that must not appear as search results carry
+#   <meta name="robots" content="noindex,follow">
+# in their own <head> instead of being listed here, and that choice is load-bearing:
+# a path blocked by Disallow is never FETCHED, so the crawler never reads the noindex
+# and a URL already in the index stays there. Before this file existed the only page
+# Google had indexed for the domain was pages/login.html -- disallowing it here would
+# have preserved exactly the result we are trying to remove.
+
+User-agent: *
+Allow: /
+
+Sitemap: https://ninjanerd.ai/sitemap.xml

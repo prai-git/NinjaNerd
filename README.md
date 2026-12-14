@@ -37,7 +37,9 @@ app/                  # the published site — the ONLY folder served
 ├── js/               #   page logic (ES modules)
 ├── assets/           #   css, img, shared js
 ├── content/          #   compiled question JSON + manifest
-└── static/           #   games/ · control-logic/ · electrical-design/ · programming/
+├── static/           #   games/ · control-logic/ · electrical-design/ · programming/
+├── robots.txt        #   crawler directives + the sitemap pointer
+└── sitemap.xml       #   the 11 URLs that render content on arrival
 
 dbmgr/                # Firestore security rules + indexes
 tools/                # dev-time content build scripts
@@ -48,6 +50,12 @@ firebase.json         # must stay at the repo root — the CLI searches upward
 
 Every page carries a `<base>` tag and writes same-origin paths **without a leading slash**, so
 the same files work from a GitHub Pages sub-path and from the domain root alike.
+
+`robots.txt` and `sitemap.xml` are the two files served for crawlers rather than for the
+browser. Each page is classified as either indexable (a `description`, plus a `canonical` where
+one URL is the whole page) or `noindex,follow` — sign-in forms, gated activities, and players
+that render nothing without their URL parameters. `test/test_seo.test.js` holds both lists and
+fails if a served page appears in neither, so adding a page forces the decision.
 
 ## Getting started
 

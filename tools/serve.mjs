@@ -25,6 +25,10 @@ const TYPES = {
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
+  /* app/sitemap.xml (2026-12-14) is the first .xml here. Without this entry it fell through
+     to application/octet-stream, which a browser offers as a download rather than showing --
+     so a manual check of the sitemap would have looked broken when the file was fine. */
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 createServer((req, res) => {

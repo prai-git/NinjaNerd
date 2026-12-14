@@ -40,7 +40,7 @@ collections are default-deny).
 certificate covers the apex and `www`, which redirects to the apex) · Firebase project
 **`ninjanerd-32030`** with Email/Password auth and Firestore (Standard edition, Production
 mode, `nam7`) · **grades 1–7** · 4,175 questions across all 145 subtopics ·
-`npm test` → **563 pass, 0 fail, 0 todo**. The per-subtopic question floor — **25 uniform**
+`npm test` → **578 pass, 0 fail, 0 todo**. The per-subtopic question floor — **25 uniform**
 since 2026-09-03 — is **met by every one of the 145 buckets** as of 2026-09-04, so its test is
 no longer `todo` and a regression now fails the build.
 
@@ -98,6 +98,9 @@ that import the SDK can only be checked as text.
   - `static/quest/draw.js` — the isometric renderer; an **ES module**, unlike the lesson
     scripts, because Quest's player resolves no class by name (§5e)
   - `favicon.ico`, `.nojekyll`
+  - **`robots.txt`** and **`sitemap.xml`** — the only two files here that exist for crawlers
+    rather than for the browser (§10a). Both ship in `app/`, so Pages serves them at the
+    domain root, which is the ONLY place a crawler looks for either.
   - **`CNAME`** — ships here since the domain went live (2026-09-01). It was staged at the
     repo root as `CNAME.pending` for the whole migration, because Pages reads `app/CNAME` on
     deploy and redirects the `.github.io` URL to the custom domain; doing that before DNS
@@ -1187,6 +1190,105 @@ quoted `'/pages/...'`-style path under `app/`.
 
 ---
 
+## 10a. Search-engine discoverability (2026-12-14)
+
+The owner reported two things: the homepage carried none of the tags search engines and link
+previews read, and a Google search for the brand returned nothing of ours. **Both were
+accurate.** No served page had a `description`, `canonical`, robots directive or any
+structured data, and there was no `robots.txt` and no `sitemap.xml` anywhere in the repo.
+
+**A live `site:ninjanerd.ai` search returned exactly one URL: the LOGIN page.** That is the
+shape of the defect, not an incidental detail. A crawler with no sitemap, no descriptions and
+no directives indexes whatever it stumbles into, and what it stumbled into was the gate.
+
+### The one rule the whole change hangs on
+
+**A page is indexable if and only if it renders content on arrival at a URL we are willing to
+publish.** Everything else gets `noindex,follow`. That rule is forced by the code, not chosen:
+`topics.js:29`, `games.js:29`, `control-logic.js:36`, `electrical-design.js:41` and
+`programming.js:42` all call `location.replace('index.html')` without a valid `?grade=`, the
+players need `?lesson=`/`?level=`/`?game=`, and the activities sit behind `requireLogin()`.
+**Only four pages in the whole site show anything with no URL parameter at all** —
+`index.html`, `privacy.html`, `terms.html`, `contact_us.html` — which is the real reason there
+was so little in the index to begin with.
+
+| | Pages | What they carry |
+|---|---|---|
+| Indexable | 10 | `description`; `canonical` on the 4 that have a single URL |
+| `noindex,follow` | 12 | the directive only — no description, no canonical |
+
+`test_seo.test.js` holds **both** tables and asserts they cover every served page exactly once,
+so a new page under `app/pages/` **fails the suite until somebody classifies it**. Defaulting
+is how the login form became the site's public face; the guard removes the default.
+
+### Five decisions, each against a plausible alternative
+
+- **`noindex` in the page, never `Disallow` in `robots.txt`.** These look interchangeable and
+  are opposites. A path blocked by `Disallow` is never *fetched*, so its `noindex` is never
+  read and a URL already in the index **stays there** — blocking `pages/login.html` would have
+  preserved the exact result this change removes. `robots.txt` therefore blocks nothing, and a
+  test asserts it never will.
+- **JSON-LD is a `WebSite` and nothing more.** `EducationalOrganization` was the obvious richer
+  choice and would have been a false statement: §3 records that no entity of this name exists,
+  which is why the Terms identify the operator as *"the owner of the domain ninjanerd.ai and of
+  the public source repository named NinjaNerd"*. Over-claiming in structured data is the schema
+  equivalent of the Privacy Policy listing data we never collect, and it is the half that gets a
+  site penalised. A test rejects `EducationalOrganization`, `AggregateRating`, `Review` and
+  `Offer` anywhere in the served tree.
+- **No `canonical` on the six grade-driven list pages.** They are reached as `?grade=N`, so one
+  static tag would declare up to seven distinct pages to be the same one — and would name a bare
+  URL that bounces to the home page. Omitting it lets each `?grade=N` be its own canonical,
+  which is what it actually is. The four single-URL pages do carry one, and the test asserts
+  each names **its own** path: a canonical copy-pasted from a neighbour silently de-indexes the
+  page it sits on, and that mutation is in the ledger below.
+- **No `lastmod`, `changefreq` or `priority` in the sitemap.** There is no build step that would
+  keep a date honest, and Google discounts a whole sitemap once it catches one stale stamp. The
+  seven `topics.html?grade=N` entries are instead pinned to `MIN_GRADE`/`MAX_GRADE` in
+  `flow.js:21-22`, so adding grade 8 fails the suite until the sitemap gains its URL — the same
+  bounds-pinning every other grade-range test in this repo uses.
+- **No Open Graph or Twitter cards (owner, 2026-12-14).** Asked and declined: there are no
+  social accounts to point them at. The distinction was put to the owner explicitly — OG tags
+  govern how a pasted link renders in WhatsApp, Slack and iMessage regardless of who owns an
+  account — and declined on that understanding. **`app/assets/img/logo.png` was left alone on
+  the owner's instruction**, which also settles `og:image`: that file is 1500×2462 **JPEG bytes
+  behind a `.png` name**, so it is both the wrong aspect ratio for a preview card and unable to
+  honestly declare `og:image:type`. Recorded here as a known property, not scheduled.
+
+### What this cannot do, stated plainly
+
+**It will not rank the site for the bare word "ninjanerd".** [ninjanerd.org](https://www.ninjanerd.org/)
+is an unrelated medical-lecture brand with roughly 4.4M YouTube subscribers and 332M+ views; no
+meta tag out-ranks that, and saying otherwise would be a promise the work cannot keep. What is
+achievable: the site becomes indexable and correctly described, the **home page** replaces the
+login form as the result when someone does find it, and it is reachable for `ninjanerd.ai` and
+for what it actually does.
+
+**The decisive step is owner-run and no tag substitutes for it:** Google Search Console —
+verify the domain, submit `sitemap.xml`, request indexing on the home page. Tags are passive;
+they describe the site once a crawler looks. Search Console is how the crawler is told to look.
+
+### The guard, and the mutation that proved the harness wrong before it proved the tests right
+
+`test_seo.test.js` is 15 tests, and **16 mutations were reverted against it — all 16 caught, by
+the specific test that should catch each.** Source-regex assertions are the right tool here, not
+the wrong one: §4's test rule reserves them for *static facts*, and a meta tag is exactly that.
+What makes them worth something is that they assert **agreement between artefacts** — sitemap
+against pages, canonical against its own path, JSON-LD against the meta description it duplicates
+— rather than merely that a tag exists.
+
+**The first mutation run was invalid and its results were discarded.** The harness restored each
+file with `git checkout -- <file>`, and the work under test was uncommitted — so every "restore"
+reverted to `HEAD` and **deleted the change being verified**. Five files lost their tags, and
+mutations 2–12 ran against a corrupted tree, every one reporting the same two generic failures
+instead of the specific guard. The tell was that uniformity; the proof was `git status` showing
+`index.html` clean when it should have been modified. **The rerun snapshots file bytes in memory
+inside a scratchpad copy of the repo and never invokes git** — which is what `/fix-or-ferment` §4
+already prescribes for a mutation that cannot be reverted cleanly. *Checking `git diff` after the
+revert is not ceremony; it is the only thing that catches this.*
+
+
+---
+
 ## 11. Abuse and cost controls
 
 App Check is **off by owner decision (2026-09-01)**, not by oversight: reCAPTCHA v3 was
@@ -1213,7 +1315,7 @@ would be an open relay on the owner's Gmail.
 npm test          # node --test — runs test/*.test.js
 ```
 
-**563 pass, 0 fail, 0 todo** across 28 test files. (Two of those 563 are `test/helpers/`
+**578 pass, 0 fail, 0 todo** across 29 test files. (Two of those 578 are `test/helpers/`
 and `test/fixtures/` modules: `node --test` treats every `.js` under `test/` as a test file and
 counts a data-only module as one trivially passing case. Pre-existing — `lesson-harness.js` has
 always been counted this way.) Every prompt/task ships with a unit or mock test

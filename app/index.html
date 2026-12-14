@@ -6,9 +6,35 @@
   <link rel="icon" href="favicon.ico" sizes="any" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>About - NinjaNerd</title>
+  <!-- Search-engine tags (2026-12-14). The site had none at all: no description, no
+       canonical and no structured data anywhere, no robots.txt and no sitemap. The only URL
+       Google had indexed for the domain was the LOGIN page, which is what a crawler settles
+       on when nothing tells it what the site is or which pages matter.
+
+       The JSON-LD below is deliberately a WebSite and nothing more. An EducationalOrganization
+       would assert that an organisation of this name exists; CLAUDE.md records that it does
+       not -- the Terms identify the operator as "the owner of the domain ninjanerd.ai and of
+       the public source repository named NinjaNerd" precisely because there is no such entity.
+       name/alternateName are two of the five spellings test_legal.test.js permits.
+
+       Open Graph and Twitter cards are deliberately ABSENT (owner, 2026-12-14): there are no
+       social accounts to point them at. -->
+  <meta name="description" content="Free practice questions for grades 1-7 in English, Math and Science. Learn each subtopic first, then practice it, plus games and programming lessons." />
+  <link rel="canonical" href="https://ninjanerd.ai/" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <link rel="stylesheet" href="assets/css/site.css" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "NinjaNerd",
+      "alternateName": "NINJANERD.AI",
+      "url": "https://ninjanerd.ai/",
+      "inLanguage": "en",
+      "description": "Free practice questions for grades 1-7 in English, Math and Science. Learn each subtopic first, then practice it, plus games and programming lessons."
+    }
+  </script>
 </head>
 <body>
   <div id="nn-header" data-nn-header></div>

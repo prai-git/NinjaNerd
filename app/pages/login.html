@@ -6,6 +6,12 @@
   <link rel="icon" href="favicon.ico" sizes="any" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>NinjaNerd — Login</title>
+  <!-- Not a search result: this page is a sign-in form, sits behind requireLogin(), or
+       renders nothing until its URL parameters supply a grade, lesson, level or game.
+       "follow" so crawling still passes through it. noindex lives HERE rather than in
+       robots.txt on purpose -- a Disallow-ed URL is never fetched, so this tag would
+       never be read and a URL already in the index would stay there. -->
+  <meta name="robots" content="noindex,follow" />
   <link rel="stylesheet"
     href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <link rel="stylesheet"
