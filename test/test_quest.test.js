@@ -173,6 +173,260 @@ test('both sensors parse in both places they can appear', () => {
   assert.deepEqual(body('REPEAT\n  MOVE\nUNTIL IS WALL AHEAD')[0].cond, { type: 'wallAhead' });
 });
 
+/* ---- IS WALL LEFT / IS WALL RIGHT (prompt 23 step 1) ----------------------------------
+
+   Branching mazes need to tell one opening from another, and `IS WALL AHEAD` alone cannot:
+   with only the forward sensor a right-hand-rule wall follower needs four levels of nesting,
+   which the owner ruled out. These two bring it to three. */
+
+test('all four sensors parse, in both places a condition can appear', () => {
+  assert.deepEqual(body('IF IS WALL LEFT THEN\n  MOVE')[0].cond, { type: 'wallLeft' });
+  assert.deepEqual(body('IF IS WALL RIGHT THEN\n  MOVE')[0].cond, { type: 'wallRight' });
+  assert.deepEqual(body('REPEAT\n  MOVE\nUNTIL IS WALL LEFT')[0].cond, { type: 'wallLeft' });
+  assert.deepEqual(body('REPEAT\n  MOVE\nUNTIL IS WALL RIGHT')[0].cond, { type: 'wallRight' });
+});
+
+test('the wall sensors read the world, in every facing', () => {
+  /* Asserted against GEOMETRY, never a copied table: a sensor that disagrees with the board
+     is the worst defect this topic could ship, and the only way to know is to put a wall in
+     one known place and turn the ninja through all four facings.
+
+     The board puts a wall at exactly one tile beside the ninja — (3,2), due EAST of (2,2) —
+     and parks the scroll at (1,1) where it cannot interfere. So facing east the wall is
+     AHEAD, facing north it is to the RIGHT, facing south it is to the LEFT, and facing west
+     none of the three sees it. */
+  const grid = ['#####',
+                '#S..#',
+                '#.N##',
+                '#...#',
+                '#####'];
+  // facing index -> [ahead, left, right]
+  const expected = [
+    [true, false, false],   // 0 east  — the wall is straight ahead
+    [false, true, false],   // 1 south — the wall is on the left
+    [false, false, false],  // 2 west  — back to the wall, none of the three
+    [false, false, true],   // 3 north — the wall is on the right
+  ];
+  for (let f = 0; f < FACINGS.length; f++) {
+    const m = createMachine(parse('MOVE').ast, createWorld(grid, f));
+    const got = [
+      evaluate({ type: 'wallAhead' }, m),
+      evaluate({ type: 'wallLeft' }, m),
+      evaluate({ type: 'wallRight' }, m),
+    ];
+    assert.deepEqual(got, expected[f],
+      `facing ${FACINGS[f]}: ahead/left/right read ${got.join('/')}, expected ${expected[f].join('/')}`);
+  }
+});
+
+test('LEFT and RIGHT mean the same quarter-turns TURN means', () => {
+  /* The sensors and TURN must share one convention. If "right" meant something different to
+     each, the child would be taught a lie that no single-sensor test could catch: turn right
+     until the wall is ahead, and the wall that WAS on the right must now be in front. */
+  const grid = ['#####',
+                '#S..#',
+                '#.N##',
+                '#...#',
+                '#####'];
+  // Face north, so the wall sits to the ninja's RIGHT. One TURN RIGHT must put it AHEAD.
+  const m = createMachine(parse('TURN RIGHT').ast, createWorld(grid, 3));
+  assert.equal(evaluate({ type: 'wallRight' }, m), true, 'facing north, the wall is on the right');
+  assert.equal(evaluate({ type: 'wallAhead' }, m), false);
+  vmStep(m);
+  assert.equal(evaluate({ type: 'wallAhead' }, m), true, 'after TURN RIGHT the same wall is ahead');
+  assert.equal(evaluate({ type: 'wallRight' }, m), false, 'and is no longer on the right');
+});
+
+test('every diagnostic that lists the tests lists ALL of them', () => {
+  /* The lists are derived from SENSORS rather than spelled out, because a hardcoded list is
+     how a newly added sensor stays invisible to the child who needs it. */
+  /* The three inputs that reach a full-list message. `IF IS DOORWAY THEN` is deliberately
+     NOT among them: once the child has written a second word, the parser narrows to
+     "I can test for a wall or a scroll, not `DOORWAY`", which is more useful than the list. */
+  const listing = [
+    'IF THEN\n  MOVE',            // nothing to test at all
+    'IF IS THEN\n  MOVE',         // IS with nothing after it
+    'IF DOORWAY THEN\n  MOVE',    // a first word that is not IS
+  ];
+  for (const src of listing) {
+    const errs = errors(src);
+    const e = errs.find((x) => /IS WALL AHEAD/.test(x.message));
+    assert(e, `${JSON.stringify(src)} should offer the sensors, got: ${errs.map((x) => x.message).join(' | ')}`);
+    for (const label of ['IS WALL AHEAD', 'IS WALL LEFT', 'IS WALL RIGHT', 'IS SCROLL HERE']) {
+      assert(e.message.includes(label), `"${e.message}" omits ${label}`);
+    }
+  }
+});
+
+test('a truncated IS WALL offers every completion, not just the first', () => {
+  /* With three WALL sensors there is no single completion. Naming only the first would be
+     true and misleading — a child who meant LEFT would be told to write AHEAD. */
+  const errs = errors('IF IS WALL THEN\n  MOVE');
+  const e = errs.find((x) => /not finished/.test(x.message));
+  assert(e, 'a truncated sensor should say it is not finished');
+  for (const label of ['IS WALL AHEAD', 'IS WALL LEFT', 'IS WALL RIGHT']) {
+    assert(e.message.includes(label), `"${e.message}" omits ${label}`);
+  }
+  assert(!e.message.includes('IS SCROLL HERE'), 'a scroll is not a completion of `IS WALL`');
+});
+
+/* ---- NOT / AND / OR (prompt 23 step 2) ------------------------------------------------
+
+   A condition stopped being one sensor and became a tree. Precedence is Python's — NOT, then
+   AND, then OR — and there are no parentheses, so the grouping a child gets is the ONLY one
+   available. That makes precedence a correctness property, not a convention. */
+
+// Read the condition out of an IF header, so the tests below can assert on the tree itself.
+function condOf(src) {
+  return body(`IF ${src} THEN\n  MOVE`)[0].cond;
+}
+
+test('NOT / AND / OR build a tree, with sensor leaves unchanged', () => {
+  assert.deepEqual(condOf('NOT IS WALL AHEAD'),
+    { op: 'not', operand: { type: 'wallAhead' } });
+  assert.deepEqual(condOf('IS WALL LEFT AND IS WALL RIGHT'),
+    { op: 'and', left: { type: 'wallLeft' }, right: { type: 'wallRight' } });
+  assert.deepEqual(condOf('IS WALL LEFT OR IS SCROLL HERE'),
+    { op: 'or', left: { type: 'wallLeft' }, right: { type: 'scrollHere' } });
+  // A lone sensor still parses to exactly what it always did — nothing downstream changed.
+  assert.deepEqual(condOf('IS WALL AHEAD'), { type: 'wallAhead' });
+});
+
+test('precedence is NOT, then AND, then OR — asserted by SHAPE', () => {
+  /* Not by evaluating one example: a wrong tree can agree with the right one on some boards.
+     The shape is the claim. */
+  assert.deepEqual(condOf('NOT IS WALL AHEAD AND IS SCROLL HERE'),
+    { op: 'and', left: { op: 'not', operand: { type: 'wallAhead' } }, right: { type: 'scrollHere' } },
+    'NOT binds tighter than AND');
+  assert.deepEqual(condOf('IS WALL LEFT OR IS WALL RIGHT AND IS SCROLL HERE'),
+    { op: 'or',
+      left: { type: 'wallLeft' },
+      right: { op: 'and', left: { type: 'wallRight' }, right: { type: 'scrollHere' } } },
+    'AND binds tighter than OR');
+  // Left-associative, which is what reading order implies.
+  assert.deepEqual(condOf('IS WALL AHEAD AND IS WALL LEFT AND IS WALL RIGHT'),
+    { op: 'and',
+      left: { op: 'and', left: { type: 'wallAhead' }, right: { type: 'wallLeft' } },
+      right: { type: 'wallRight' } });
+});
+
+test('precedence CHANGES THE ANSWER, so a wrong tree cannot hide', () => {
+  /* The shape test above pins the parse; this one proves the two groupings are not the same
+     claim. On a board where the wall is ahead and no scroll is underfoot:
+       (NOT ahead) AND scroll  ->  false AND false  ->  false
+       NOT (ahead AND scroll)  ->  NOT false        ->  true
+     If precedence ever flipped, this flips with it. */
+  const grid = ['#####', '#S..#', '#.N##', '#...#', '#####'];
+  const m = createMachine(parse('MOVE').ast, createWorld(grid, 0));   // facing east, wall ahead
+  assert.equal(evaluate({ type: 'wallAhead' }, m), true, 'precondition: the wall is ahead');
+  assert.equal(evaluate({ type: 'scrollHere' }, m), false, 'precondition: no scroll underfoot');
+
+  assert.equal(evaluate(condOf('NOT IS WALL AHEAD AND IS SCROLL HERE'), m), false,
+    'parsed as (NOT ahead) AND scroll');
+  // The other grouping, built by hand, is the one the language does NOT produce.
+  assert.equal(
+    evaluate({ op: 'not', operand: { op: 'and', left: { type: 'wallAhead' }, right: { type: 'scrollHere' } } }, m),
+    true,
+    'NOT (ahead AND scroll) is a different answer — so the grouping matters');
+});
+
+test('the operators compute what the words say, on a real board', () => {
+  const grid = ['#####', '#S..#', '#.N##', '#...#', '#####'];
+  const m = createMachine(parse('MOVE').ast, createWorld(grid, 0));   // wall ahead, no scroll here
+  const t = (src) => evaluate(condOf(src), m);
+  assert.equal(t('IS WALL AHEAD'), true);
+  assert.equal(t('NOT IS WALL AHEAD'), false);
+  assert.equal(t('NOT NOT IS WALL AHEAD'), true, 'NOT NOT x means x');
+  assert.equal(t('IS WALL AHEAD AND IS SCROLL HERE'), false, 'AND needs both');
+  assert.equal(t('IS WALL AHEAD OR IS SCROLL HERE'), true, 'OR needs either');
+  assert.equal(t('NOT IS WALL AHEAD AND NOT IS SCROLL HERE'), false);
+  assert.equal(t('NOT IS SCROLL HERE AND IS WALL AHEAD'), true);
+});
+
+test('AND and OR short-circuit, like Python', () => {
+  /* Invisible in Quest — a sensor only reads the board — but it is what Python does and what
+     the Programming topic teaches as a visible fact, so the VM must not disagree with the
+     lesson that explains it. Proven with a probe leaf that records being asked. */
+  const grid = ['#####', '#S..#', '#.N##', '#...#', '#####'];
+  const m = createMachine(parse('MOVE').ast, createWorld(grid, 0));
+  let asked = 0;
+  // An unknown `type` evaluates to false (the existing fall-through) and counts the visit.
+  const probe = { get type() { asked += 1; return 'nothing-matches-this'; } };
+
+  asked = 0;
+  evaluate({ op: 'and', left: { type: 'scrollHere' }, right: probe }, m);
+  assert.equal(asked, 0, 'a false left operand must stop AND before the right one is read');
+
+  asked = 0;
+  evaluate({ op: 'or', left: { type: 'wallAhead' }, right: probe }, m);
+  assert.equal(asked, 0, 'a true left operand must stop OR before the right one is read');
+
+  asked = 0;
+  evaluate({ op: 'and', left: { type: 'wallAhead' }, right: probe }, m);
+  assert.ok(asked > 0, 'a true left operand means AND DOES read the right one');
+});
+
+test('every malformed operator form has its OWN message', () => {
+  /* The diagnostics are the deliverable, not error handling: strict grammar means these
+     messages are the only feedback a child gets. Asserted on the TEXT, not merely that the
+     program was rejected. */
+  const cases = [
+    ['IF IS WALL AHEAD AND THEN\n  MOVE', /`AND` needs a test after it/, 'AND'],
+    ['IF IS WALL AHEAD OR THEN\n  MOVE', /`OR` needs a test after it/, 'OR'],
+    ['IF NOT THEN\n  MOVE', /`NOT` has to say what it is reversing/, 'NOT'],
+    ['IF IS WALL AHEAD IS SCROLL HERE THEN\n  MOVE', /Two tests need `AND` or `OR` between them/, 'IS'],
+    ['IF AND IS WALL AHEAD THEN\n  MOVE', /joins two tests, so it cannot start one/, 'AND'],
+    ['IF OR IS WALL AHEAD THEN\n  MOVE', /joins two tests, so it cannot start one/, 'OR'],
+  ];
+  for (const [src, pattern, named] of cases) {
+    const errs = errors(src);
+    assert(errs.some((e) => pattern.test(e.message)),
+      `${JSON.stringify(src)} -> ${errs.map((e) => e.message).join(' | ')}`);
+    assert(names(errs, named), `${JSON.stringify(src)} should name \`${named}\``);
+  }
+});
+
+test('IF with a broken operator blames the operator, not THEN', () => {
+  /* The same class of regression the `IF IS THEN` test guards: a condition is bounded by its
+     closing keyword, so a missing operand must not be reported as a bad `THEN`. */
+  for (const src of ['IF IS WALL AHEAD AND THEN\n  MOVE', 'IF NOT THEN\n  MOVE']) {
+    for (const e of errors(src)) {
+      assert.equal(/Did you mean `THEN`/.test(e.message), false, 'must not blame THEN');
+      assert.equal(e.word === 'THEN', false, `${JSON.stringify(src)} named THEN`);
+    }
+  }
+});
+
+test('the operators work in UNTIL as well as IF', () => {
+  // The repeat-until statement carries its condition directly: { type:'repeatUntil', cond, body }.
+  assert.deepEqual(body('REPEAT\n  MOVE\nUNTIL IS SCROLL HERE OR IS WALL AHEAD')[0].cond,
+    { op: 'or', left: { type: 'scrollHere' }, right: { type: 'wallAhead' } });
+  assert.deepEqual(body('REPEAT\n  MOVE\nUNTIL NOT IS WALL AHEAD')[0].cond,
+    { op: 'not', operand: { type: 'wallAhead' } });
+});
+
+test('a bare operator cannot start a line, and is not called unknown', () => {
+  /* This message comes free from the KNOWN_WORDS / LINE_STARTERS pairing: the words are known
+     to the grammar but are not line starters. Adding them to LINE_STARTERS would destroy it. */
+  for (const w of ['AND', 'OR', 'NOT']) {
+    const errs = errors(`${w}\nMOVE`);
+    assert(errs.some((e) => /cannot start a line/.test(e.message)),
+      `${w} -> ${errs.map((e) => e.message).join(' | ')}`);
+    assert(errs.every((e) => !/I do not know/.test(e.message)),
+      `${w} is a known word and must not be reported as unknown`);
+  }
+});
+
+test('suggest() still points OS at IS and OF at IF', () => {
+  /* A REGRESSION GUARD WRITTEN BEFORE THE CHANGE THAT THREATENS IT. suggest() scans
+     KNOWN_WORDS and returns the FIRST minimum distance, with a threshold of 1 for words of
+     four letters or fewer. Prompt 23 step 2 appends AND/OR/NOT, and `OR` sits at distance 1
+     from both `OS` and `OF` — so appending keeps `IS`/`IF` winning, while inserting the new
+     words earlier would silently flip both. This pins the answer either way. */
+  assert.equal(suggest('OS'), 'IS');
+  assert.equal(suggest('OF'), 'IF');
+});
+
 test('the level 3 wall-follower parses — nesting works at depth, not just at top level', () => {
   /* This is the program level 3 is designed to need, and it exercises every shape at once:
      an IF/ELSE nested inside a REPEAT...UNTIL. A grammar that works at top level and
@@ -506,7 +760,9 @@ import {
   STAGE_W, C as QC, TILT, WALL_LOW, WALL_TALL,
 } from '../app/static/quest/draw.js';
 import { recorder, LAYOUT_INVARIANTS } from './helpers/lesson-harness.js';
-import { SOLUTIONS, DOJO_HARDCODED } from './fixtures/quest-solutions.js';
+import {
+  SOLUTIONS, DOJO_HARDCODED, FOLLOWER_IF_ELSE, NEAR_MISS_FOLLOWER,
+} from './fixtures/quest-solutions.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -1678,15 +1934,27 @@ test('D7b: no program can hold the stage, and every real solution still plays in
       assert.equal(cost.nonTerminating, false, `${lv.slug}/v${v}: a solution judged non-terminating`);
       assert(cost.events < ANIM_EVENTS,
         `${lv.slug}/v${v}: the solution is truncated at ${cost.events} of ${ANIM_EVENTS} events`);
-      assert(cost.ms <= 15000, `${lv.slug}/v${v}: the solution takes ${(cost.ms / 1000).toFixed(1)}s to watch`);
+      /* 35s since prompt 23 (owner, 2026-12-14: "we do not care about timing etc."). It was
+         15s, set when the longest level was The Long Hall at 8.2s. The branching mazes are
+         longer by design — a wall follower emits about 4.5 events per tile — and the measured
+         worst is Scrolls in the Maze at 31.9s. Raised deliberately, with the owner's word on
+         it, and still a REAL cap: it is below what the event budget alone would allow. */
+      assert(cost.ms <= 35000, `${lv.slug}/v${v}: the solution takes ${(cost.ms / 1000).toFixed(1)}s to watch`);
 
-      // And every authored wrong program, which is where the spins live.
+      /* And every authored wrong program, which is where the spins live.
+
+         ASSERTED IN EVENTS, NOT SECONDS, and that is a correction rather than a relaxation. A
+         wrong program is bounded by ANIM_EVENTS; what those events COST depends entirely on
+         which ones they are — 200 moves is 52s, 200 collects would be 68s, 200 tests 28s. So a
+         seconds cap here pins a number the budget does not control, and would have to be raised
+         again the moment a level's wrong programs happened to collect more often. The guarantee
+         this test exists to make is "the stage is released", and that is the event count. */
       for (const w of SOLUTIONS[lv.slug].wrong) {
         const bad = parse(w.src);
         if (!bad.ok) continue;
         const c = animationCost(bad, world);
-        assert(c.ms <= 15000,
-          `${lv.slug}/v${v} (${w.why}): watching it takes ${(c.ms / 1000).toFixed(1)}s`);
+        assert(c.events <= ANIM_EVENTS,
+          `${lv.slug}/v${v} (${w.why}): ${c.events} events, past the ${ANIM_EVENTS} budget`);
       }
     });
   }
@@ -1897,8 +2165,15 @@ function actorOpsNear(world, view, gx, gy, phase) {
   };
   return {
     box,
+    /* BOTH AXES. This filtered on x alone, which silently attributed one actor's ops to
+       another's tile whenever the two shared a COLUMN — and every maze added in prompt 23 puts
+       the ninja at the top of column 1 and a scroll at the bottom of it. The scroll six rows
+       down was reported as the ninja "leaving its square by 216px", which is a test defect
+       dressed as a renderer defect. Same lesson as invariant I3: a guard narrower than the
+       mistake it guards against is worth very little. */
     parts: ops.filter((o) => ACTOR_COLOURS.has(o.color)
-      && o.x + o.w > box.l + 1 && o.x < box.r - 1),
+      && o.x + o.w > box.l + 1 && o.x < box.r - 1
+      && o.y + o.h > box.t + 1 && o.y < box.b - 1),
   };
 }
 
@@ -2303,6 +2578,231 @@ test('D14: the scroll and its collect burst are drawn at ONE size', () => {
    which is why the badge text had no coverage at all.
    ============================================================================================ */
 
+/* ---- levels 4-10 (prompt 23) -------------------------------------------------------------
+
+   The per-level sweeps already cover these seven: solvable in every variant, refusing every
+   wrong program for its stated reason, hints that never solve, and the whole geometry battery.
+   What follows is what those sweeps CANNOT see. */
+
+test('every maze is one connected space, and no scroll sits outside it', () => {
+  /* THE FIRST OF THREE DEFECT CLASSES THIS CAUGHT WHILE THE LEVELS WERE BEING AUTHORED, each of
+     which looked perfectly reasonable on the page:
+       - a serpentine whose corridor overshot its own opening, so the ninja sailed past the gap;
+       - a maze with an ISOLATED REGION, whose scroll no program could ever reach;
+       - a scroll placed off the wall-follower's path (see the next test).
+     A breadth-first walk from the start settles all of the first two at once. Without it the
+     failure surfaces as "the reference solution does not solve it", which sends you debugging
+     the program instead of the board. */
+  for (const lv of LEVELS) {
+    worldsFor(lv).forEach((world, v) => {
+      const open = new Set();
+      const key = (x, y) => `${x},${y}`;
+      let frontier = [[world.start.x, world.start.y]];
+      open.add(key(world.start.x, world.start.y));
+      while (frontier.length) {
+        const next = [];
+        for (const [x, y] of frontier) {
+          for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+            const nx = x + dx; const ny = y + dy;
+            if (world.isWall(nx, ny) || open.has(key(nx, ny))) continue;
+            open.add(key(nx, ny)); next.push([nx, ny]);
+          }
+        }
+        frontier = next;
+      }
+      for (const sc of world.scrolls) {
+        assert(open.has(key(sc.x, sc.y)),
+          `${lv.slug}/v${v}: the scroll at ${sc.x},${sc.y} is walled off from the start`);
+      }
+      // And nothing else is: an isolated pocket of floor is a drawing defect even with no scroll.
+      let floor = 0;
+      for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) if (!world.isWall(x, y)) floor++;
+      assert.equal(open.size, floor,
+        `${lv.slug}/v${v}: ${floor - open.size} floor tiles are cut off from the start`);
+    });
+  }
+});
+
+test('every scroll sits on the path a wall follower actually walks', () => {
+  /* THE THIRD DEFECT CLASS, and the subtlest. A wall follower only traverses the wall-connected
+     component it starts against, so a scroll can be reachable in the breadth-first sense above
+     and still be unreachable BY THE FOLLOWER — which is the program every level from 6 on is
+     teaching. An earlier board had exactly that: three of four scrolls collected, no matter how
+     many passes the child wrote, with nothing on screen to explain why.
+
+     Simulated independently of the VM on purpose: if the follower were modelled by running the
+     reference program, a bug in the VM's sensors would hide the very thing being checked. */
+  const DX = [1, 0, -1, 0]; const DY = [0, 1, 0, -1];
+  for (const lv of LEVELS) {
+    worldsFor(lv).forEach((world, v) => {
+      let x = world.start.x; let y = world.start.y; let f = world.start.facing;
+      const stood = new Set([`${x},${y}`]);
+      const wall = (turns) => world.isWall(x + DX[(f + turns) % 4], y + DY[(f + turns) % 4]);
+      for (let n = 0; n < 2000; n++) {
+        if (!wall(1)) f = (f + 1) % 4;
+        else if (wall(0)) { f = (f + 3) % 4; continue; }
+        if (!wall(0)) { x += DX[f]; y += DY[f]; stood.add(`${x},${y}`); }
+      }
+      for (const sc of world.scrolls) {
+        assert(stood.has(`${sc.x},${sc.y}`),
+          `${lv.slug}/v${v}: the scroll at ${sc.x},${sc.y} is never stood on by a wall follower, `
+          + 'so no follower program can collect it however many passes are written');
+      }
+    });
+  }
+});
+
+test('The Switchback really does accept more than one kind of program', () => {
+  /* The level exists to show that a maze has several right answers, and its 21-line limit is
+     generous ON PURPOSE. Asserting all three keeps that true: tighten the limit and this fails
+     rather than the level quietly becoming a narrower lesson. */
+  const lv = levelBySlug('switchback');
+  const sensing = SOLUTIONS.switchback.solution;
+  const counting = ['REPEAT 9 TIMES', '  MOVE', 'TURN RIGHT', 'REPEAT 2 TIMES', '  MOVE', 'TURN RIGHT',
+    'REPEAT 9 TIMES', '  MOVE', 'TURN LEFT', 'REPEAT 2 TIMES', '  MOVE', 'TURN LEFT',
+    'REPEAT 9 TIMES', '  MOVE', 'TURN RIGHT', 'REPEAT 2 TIMES', '  MOVE', 'TURN RIGHT',
+    'REPEAT 9 TIMES', '  MOVE', 'COLLECT'].join('\n');
+  const patterned = ['REPEAT 2 TIMES', '  REPEAT 9 TIMES', '    MOVE', '  TURN RIGHT',
+    '  REPEAT 2 TIMES', '    MOVE', '  TURN RIGHT', '  REPEAT 9 TIMES', '    MOVE', '  TURN LEFT',
+    '  REPEAT 2 TIMES', '    MOVE', '  TURN LEFT', 'COLLECT'].join('\n');
+  for (const [label, src] of [['sensing', sensing], ['counting', counting], ['patterned', patterned]]) {
+    const p = parse(src);
+    assert.equal(p.ok, true, `${label} does not parse`);
+    const verdict = meets(lv, p);
+    assert.equal(verdict.ok, true, `${label} (${p.lineCount} lines) was refused: ${verdict.outcome}`);
+  }
+  // The three really are different programs, not three spellings of one.
+  assert.equal(parse(sensing).lineCount, 10);
+  assert.equal(parse(counting).lineCount, 21);
+  assert.equal(parse(patterned).lineCount, 14);
+});
+
+test('the capstone accepts both spellings of the follower, inside its tight limit', () => {
+  /* Nine lines is tight enough to refuse anything longer, and the IF/ELSE spelling is exactly
+     nine — so "more than one way" has to be checked at the top of the ladder too, or the limit
+     has quietly made the capstone a one-answer level. */
+  const lv = levelBySlug('unknown-dojo');
+  assert.equal(lv.lineLimit, 9);
+  for (const [label, src] of [['NOT spelling', SOLUTIONS['unknown-dojo'].solution],
+    ['IF/ELSE spelling', FOLLOWER_IF_ELSE]]) {
+    const p = parse(src);
+    assert.equal(p.ok, true, `${label} does not parse`);
+    assert(p.lineCount <= lv.lineLimit, `${label} is ${p.lineCount} lines, over the limit`);
+    assert.equal(meets(lv, p).ok, true, `${label} was refused`);
+  }
+});
+
+test('the ladder actually escalates — each rung refuses the rung below it', () => {
+  /* The levels are only a ladder if a program that solved the previous one stops being enough.
+     Asserted as the RELATIONSHIP rather than per level, so adding a level between two rungs has
+     to keep the progression rather than silently flatten it. */
+  const oneWay = 'REPEAT\n  IF IS WALL AHEAD THEN\n    TURN RIGHT\n  ELSE\n    MOVE\nUNTIL IS SCROLL HERE\nCOLLECT';
+  const tryRecover = 'REPEAT\n  IF IS WALL AHEAD THEN\n    TURN RIGHT\n  IF IS WALL AHEAD THEN\n'
+    + '    TURN LEFT\n    TURN LEFT\n  MOVE\nUNTIL IS SCROLL HERE\nCOLLECT';
+
+  // Level 3's one-way rule solves level 3 and nothing from level 5 on.
+  assert.equal(meets(levelBySlug('shifting-dojo'), parse(oneWay)).ok, true,
+    'the one-way rule must still solve the level it was taught on');
+  for (const slug of ['left-or-right', 'neither-way', 'right-hand-rule', 'shifting-maze', 'unknown-dojo']) {
+    assert.equal(meets(levelBySlug(slug), parse(oneWay)).ok, false,
+      `${slug} is solved by level 3's one-way rule, so it teaches nothing new`);
+  }
+  // Try-and-recover is enough for a corridor and not for a tree.
+  assert.equal(meets(levelBySlug('left-or-right'), parse(tryRecover)).ok, true,
+    'try-and-recover should solve the corridor level');
+  assert.equal(meets(levelBySlug('neither-way'), parse(tryRecover)).ok, false,
+    'Neither Way has a junction and dead ends; a forward-only probe must not solve it');
+});
+
+test('the levels that promise generality REFUSE a follower that is not general', () => {
+  /* THE OWNER FOUND THIS DURING V&V, and it is the sharpest thing in the ladder. Their nine-line
+     program looks like the right-hand rule, never tests `IS WALL AHEAD`, and solved SIX levels —
+     including both levels whose whole claim is that only a general program survives several
+     shapes. The engine was right every time: the program reached the scroll, so `meets()`
+     accepted it. The gap was in which boards those levels offered.
+
+     Asserted as the boundary rather than as a ban. A program that works is a solution (§5e), so
+     the levels that make no generality claim may accept it; the two that DO make the claim must
+     not. Adding a board that separates the two rules is what closes it, and this test is what
+     stops that board being dropped again.
+
+     My own ladder test checked two wrong algorithms and never considered a third — which is the
+     recurring failure this repo keeps recording: a guard aimed only at the mistakes I thought of. */
+  const near = parse(NEAR_MISS_FOLLOWER);
+  assert.equal(near.ok, true, 'the near-miss must still PARSE — it is legal Quest');
+
+  for (const slug of ['shifting-maze', 'unknown-dojo']) {
+    const lv = levelBySlug(slug);
+    const verdict = meets(lv, near);
+    assert.equal(verdict.ok, false,
+      `${slug} promises that one program must work in every shape, and it accepted a follower `
+      + 'that is not general — at least one variant must separate the two rules');
+  }
+
+  /* And the real follower must still pass both, or the fix has simply made them unsolvable —
+     which would be a worse defect than the one being closed. */
+  for (const slug of ['shifting-maze', 'unknown-dojo']) {
+    const lv = levelBySlug(slug);
+    assert.equal(meets(lv, parse(SOLUTIONS[slug].solution)).ok, true,
+      `${slug}: the reference follower must still solve every variant`);
+    assert.equal(meets(lv, parse(FOLLOWER_IF_ELSE)).ok, true,
+      `${slug}: the IF/ELSE spelling must still solve every variant`);
+  }
+});
+
+test('a level only claims to teach what it actually requires', () => {
+  /* Neither Way advertised "NOT and AND" and did not require `AND` — the owner's program solved
+     it without one. `AND` can never be FORCED, because nesting an IF inside an IF always says
+     the same thing, so the label was corrected rather than the level reshaped. This pins it: the
+     reference solution must contain every operator the `teaches` line names. */
+  /* CASE-SENSITIVE, deliberately. Quest's operators are always upper case, and English prose
+     is not: "Sensing, IF / ELSE and REPEAT ... UNTIL" and "IS WALL LEFT and IS WALL RIGHT" both
+     contain the word "and" without claiming the operator. Matching case-insensitively flagged
+     three levels that were perfectly honest — the first version of this test was wrong, not the
+     data. The claim being checked is a KEYWORD, so it is matched as one. */
+  for (const lv of LEVELS) {
+    const sol = SOLUTIONS[lv.slug].solution.toUpperCase();
+    for (const word of ['AND', 'OR', 'NOT']) {
+      if (!new RegExp(`\\b${word}\\b`).test(lv.teaches)) continue;
+      assert(new RegExp(`\\b${word}\\b`).test(sol),
+        `${lv.slug} says it teaches \`${word}\`, but its reference solution does not use it — `
+        + 'either the level must require it or the label must stop claiming it');
+    }
+  }
+});
+
+test('the mazes are mazes — junctions and dead ends, not dressed-up corridors', () => {
+  /* The prompt's own draft "branching maze" turned out to have ZERO junctions: a single long
+     corridor that merely looked like a maze on the page. This counts the topology so the
+     difference is asserted rather than eyeballed. */
+  const count = (world) => {
+    let junctions = 0; let deadEnds = 0;
+    for (let y = 0; y < world.h; y++) {
+      for (let x = 0; x < world.w; x++) {
+        if (world.isWall(x, y)) continue;
+        const open = [[1, 0], [0, 1], [-1, 0], [0, -1]].filter(([dx, dy]) => !world.isWall(x + dx, y + dy)).length;
+        if (open >= 3) junctions++;
+        if (open === 1) deadEnds++;
+      }
+    }
+    return { junctions, deadEnds };
+  };
+  // From Neither Way on, every board must branch or dead-end — that is what the follower is for.
+  for (const slug of ['neither-way', 'right-hand-rule', 'scrolls-in-the-maze']) {
+    const lv = levelBySlug(slug);
+    worldsFor(lv).forEach((world, v) => {
+      const t = count(world);
+      assert(t.junctions + t.deadEnds > 0,
+        `${slug}/v${v} has no junction and no dead end — it is a corridor, not a maze`);
+    });
+  }
+  // And the variant levels must offer genuinely DIFFERENT boards, or one program proves nothing.
+  for (const slug of ['shifting-maze', 'unknown-dojo']) {
+    const shapes = worldsFor(levelBySlug(slug)).map((w) => `${w.w}x${w.h}:${w.rows.join('|')}`);
+    assert.equal(new Set(shapes).size, shapes.length, `${slug} repeats a board among its variants`);
+  }
+});
+
 test('D15: each level card is badged with its position in the set', async () => {
   const dom = stubDom({ grade: 6 });
   try {
@@ -2318,7 +2818,13 @@ test('D15: each level card is badged with its position in the set', async () => 
     assert.deepEqual(badges, LEVELS.map((_, i) => `Quest ${i + 1} of ${LEVELS.length}`));
 
     // Spelled out, so the expectation is readable rather than derived from the same formula.
-    assert.deepEqual(badges, ['Quest 1 of 3', 'Quest 2 of 3', 'Quest 3 of 3']);
+    /* Spelled out rather than derived from the same formula, deliberately — a derived
+       expectation would agree with a derived badge even if both were wrong. Ten entries since
+       prompt 23; it was three. */
+    assert.deepEqual(badges, [
+      'Quest 1 of 10', 'Quest 2 of 10', 'Quest 3 of 10', 'Quest 4 of 10', 'Quest 5 of 10',
+      'Quest 6 of 10', 'Quest 7 of 10', 'Quest 8 of 10', 'Quest 9 of 10', 'Quest 10 of 10',
+    ]);
 
     /* What the badge replaced must be GONE from it — a badge still carrying the concept is
        the exact defect being fixed, and comparing against the formula alone would not see it. */

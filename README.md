@@ -24,9 +24,9 @@ Delivered as a **static site on GitHub Pages** at **[ninjanerd.ai](https://ninja
   Design** (grade 7) covers the components — resistors, capacitors, inductors, diodes, LEDs,
   transistors, LDRs and thermistors — then puts them into a real circuit whose microcontroller
   the student programs by dragging command blocks; **Programming** (grade 6 up) covers
-  variables, conditionals and loops in language-neutral pseudocode the student runs one line at
-  a time and then builds themselves, and finishes with the real toolchain that turns source
-  code into a running program. None of them records anything, so none can be failed.
+  variables, conditionals, combining tests with and/or/not, and loops in language-neutral
+  pseudocode the student runs one line at a time and then builds themselves, and finishes with
+  the real toolchain that turns source code into a running program. None of them records anything, so none can be failed.
 
 ## Folder structure
 

@@ -40,7 +40,7 @@ collections are default-deny).
 certificate covers the apex and `www`, which redirects to the apex) · Firebase project
 **`ninjanerd-32030`** with Email/Password auth and Firestore (Standard edition, Production
 mode, `nam7`) · **grades 1–7** · 4,175 questions across all 145 subtopics ·
-`npm test` → **578 pass, 0 fail, 0 todo**. The per-subtopic question floor — **25 uniform**
+`npm test` → **609 pass, 0 fail, 0 todo**. The per-subtopic question floor — **25 uniform**
 since 2026-09-03 — is **met by every one of the 145 buckets** as of 2026-09-04, so its test is
 no longer `todo` and a regression now fails the build.
 
@@ -232,8 +232,8 @@ chose. This is deliberate — an IXL-style "look before you sign up" flow.
 | `games-data.js` | Game slugs, names, icons, colours |
 | `control-logic-data.js` | The five lessons + `MIN_GRADE`, and the lesson-class contract |
 | `electrical-design-data.js` | The two lessons + its own `MIN_GRADE = 7` (§5c) |
-| `programming-data.js` | The four lessons + its own `MIN_GRADE = 6` (§5d) |
-| `quest-data.js` | The three Quest levels + its own `MIN_GRADE = 6` (§5e) |
+| `programming-data.js` | The five lessons + its own `MIN_GRADE = 6` (§5d) |
+| `quest-data.js` | The ten Quest levels + its own `MIN_GRADE = 6` (§5e) |
 | `quest-lang.js` | **Pure**: Quest's tokenizer, parser and diagnostics (testable without a DOM) |
 | `quest-vm.js` | **Pure**: Quest's world, stepping interpreter and goal check |
 | `quest.js` / `quest-play.js` | Quest's level list and its player (its own, not `lesson.js`) |
@@ -388,8 +388,56 @@ electronics are right; only a picture proves the picture is right.
 
 ## 5d. Programming — pseudocode a child runs, then builds
 
-A seventh tile, **grades 6 and up**, added 2026-10-30. Four lessons: **Variables**,
-**Conditional Statements**, **Loops**, and **How Code Is Built**.
+A seventh tile, **grades 6 and up**, added 2026-10-30. **Five lessons** since 2026-12-14:
+**Variables**, **Conditional Statements**, **Combining Tests**, **Loops**, and **How Code Is
+Built**.
+
+**Combining Tests arrived with prompt 23, and it is a NEW LESSON rather than a third shape
+inside Conditional Statements — owner decision, asked and answered:** *"that way we do not muck
+conditional statement lesson"*. The structural reason behind that instinct is real: Conditionals
+is built on ONE reading (`get reading()` returns `temp` or `level`), and a combined test needs
+two. A third shape would have had to thread a second reading through nine members of a working
+lesson; a new lesson picks its own inputs, and `conditionals/lesson.js` was never opened.
+
+It sits at **position 3**, between Conditional Statements and Loops, because the order is
+content: a child must write one test before combining two, and a loop condition is very often a
+combined test.
+
+**It is NOT called "Combinatorial Logic"** (the owner's first suggestion). Control Logic (§5b)
+already teaches Logic Gates and Truth Tables — that is combinational logic in the electronics
+sense, and pointing two topics at the same words for different things would blur a distinction
+worth keeping. The overlap itself is deliberate and good: the child meets `AND`/`OR`/`NOT` as
+**gates** in Control Logic and as **operators** here, and the lesson's own copy says so.
+
+**What it is built to show, beyond a truth table:** that a joined test **stops as soon as it
+knows**. A false `AND` never asks its second question, and nor does a true `OR`. The panel
+reports that second test as *"not asked"* rather than printing `false`, because that is the
+fact — answering it would be a lie about what the program did. `trace()` is pure and records
+`asked` per test, so the panel, the console and the build check all read one evaluation.
+
+**The build goal is judged by BEHAVIOUR, not by spelling.** The dropped operator and the one the
+goal asks for are compared over all four combinations of (hot, humid); they pass only if they
+agree everywhere — `DesignLesson.meets()`'s rule (§5c) and Quest's (§5e) applied again. That is
+also where B8's fairness comes from: `NOT`, `AND` and `OR` disagree on at least one corner
+each, so exactly one ever satisfies a given goal, by construction rather than by a rule.
+
+**A DELIBERATE DIVERGENCE from the sibling lessons, flagged rather than taken quietly.**
+Conditionals and Loops give each shape its OWN palette, because a block dropped for one shape is
+meaningless in the other. Here the palette is the same three operators for every shape, because
+all three ARE meaningful — the child's job is to choose which one answers the stated goal.
+Switching shape still clears the pick: a choice that was right for `AND` is wrong for `OR`, and
+leaving it would show a stale tick.
+
+**The invariant this lesson forced into existence.** A mutation that stripped `AND`/`OR`/`NOT`
+from `PG.tokens` **survived** a suite asserting the lesson's behaviour eleven other ways, because
+nothing connected the two files. §5e claims every Quest control keyword lives in `PG.tokens`;
+that claim is now a test, written as the RELATIONSHIP — every word Quest's grammar accepts, minus
+its world verbs, must colour as a keyword here — rather than as a list of three words. A
+one-off assertion would have closed that hole and left the next one open.
+
+**Frames: 144 / 288 / 432 / 96 / 64 = 1,024** (was 592). `conditionals` staying at exactly **288**
+is the evidence the fifth lesson was added beside it rather than inside it, and the per-lesson
+figures are asserted for that reason, not just the total.
 
 **Third sibling, not an extension.** Control Logic teaches the digital abstraction, Electrical
 Design the analogue parts under it; this teaches the **software that runs on them**. Same
@@ -535,7 +583,8 @@ third time in this repo.
 
 ## 5e. Quest — the child writes the program
 
-An **eighth tile**, grades 6 and up, added 2026-11-21. Three levels: **The Long Hall**,
+An **eighth tile**, grades 6 and up, added 2026-11-21. **Ten levels** since 2026-12-14; the
+first three are **The Long Hall**,
 **Five Scrolls** and **The Shifting Dojo**. A ninja stands in an isometric dojo and the child
 writes a program to send it after a scroll.
 
@@ -556,7 +605,8 @@ behind them.
 NO login (ungated exactly like Games and the three animation topics) · **NO storage at all**,
 not Firestore and not `localStorage`, so nothing is persisted, every level is always open and
 there is no progress, tick mark or resume · nothing scored, timed or failed ·
-`subtopics-data.js` untouched · strict grammar · three levels to start.
+`subtopics-data.js` untouched · strict grammar · three levels to start (seven more arrived
+with prompt 23 — see "The seven that followed" below).
 Because there is no storage there is **no privacy-policy change owed** — there is no new key to
 disclose, which is the one obligation `localStorage` would have carried (§3).
 
@@ -564,7 +614,26 @@ disclose, which is the one obligation `localStorage` would have carried (§3).
 
 The language is the pseudocode Programming already teaches — every control keyword is in
 `PG.tokens` (`app/static/programming/common/draw.js:352`) — plus three world verbs (`MOVE`,
-`TURN LEFT/RIGHT`, `COLLECT`) and two sensors (`IS WALL AHEAD`, `IS SCROLL HERE`).
+`TURN LEFT/RIGHT`, `COLLECT`) and four sensors (`IS WALL AHEAD` / `LEFT` / `RIGHT`,
+`IS SCROLL HERE`).
+
+**`IS WALL LEFT` and `IS WALL RIGHT` arrived with prompt 23 (step 1), and they exist to buy a
+nesting level.** With only the forward sensor, a right-hand-rule wall follower needs four levels
+of nesting (`REPEAT` → `IF` → `IF` → `IF`) because the ninja must turn to probe and turn back;
+the owner capped nesting at three. The two side sensors bring it to three, which is what makes a
+branching maze — junctions and dead ends — a level a child can actually write.
+
+All three wall sensors are ONE helper at a different quarter-turn (`wallAt` in `quest-vm.js`),
+not three near-copies, and the turns are the SAME arithmetic `TURN RIGHT`/`TURN LEFT` use
+(`+1` / `+3`). Sharing that convention is load-bearing: if "right" meant one thing to the sensor
+and another to `TURN`, the child would be taught a lie that no single-sensor test would catch,
+so a test turns the ninja and asserts the wall moves from `IS WALL RIGHT` to `IS WALL AHEAD`.
+
+**No "behind" sensor**: no level needs it, and an unused sensor is a word the child must read
+past. And every diagnostic that lists the tests now DERIVES that list from `SENSORS` — a
+hardcoded pair is how a newly added sensor stays invisible to the child who needs it. `IS WALL`
+on its own is answered with all three completions, because naming only the first would be true
+and misleading.
 
 **`MOVE` moves exactly one tile.** If `MOVE 12` were legal, a twelve-tile corridor would need
 no loop at all; Swift Playgrounds' `moveForward()` takes no argument for the same reason. Each
@@ -584,6 +653,113 @@ column zero. That is what lets two promises hold at once: `  MOVE` alone is an o
 top-level statement (whitespace-tolerant), while `  MOVE` under `REPEAT 3 TIMES` is that loop's
 body (structure-bearing). Top level is simply "deeper than -1", so one assembler handles every
 depth and a shape cannot work at top level and misbehave one level in.
+
+### The seven that followed (prompt 23, 2026-12-14)
+
+Ten levels in total. The brief was *"challenging quests that can be solved in more than one
+ways, with little bit more elaborate mazes"*, *"I do not want too much nesting of commands"*,
+and *"do ensure the difficulty level is as high or more compared to current quest 3"*.
+
+| # | Level | Introduces | Solution | Refuses |
+|---|---|---|---|---|
+| 4 | **The Switchback** | a corridor with corners both ways; **three valid programs** | 10 lines | a one-way turn rule |
+| 5 | **Left or Right** | `IS WALL LEFT` / `IS WALL RIGHT` | 10 lines | level 3's rule — it runs out of fuel |
+| 6 | **Neither Way** | **`NOT`**, junctions and dead ends | 8 lines | a forward-only probe |
+| 7 | **The Right Hand Rule** | the wall-following algorithm | 8 lines | counting across a junction |
+| 8 | **Scrolls in the Maze** | `IS SCROLL HERE` inside the follower | 8 lines | blind `COLLECT` — 122 actions against 60 |
+| 9 | **The Shifting Maze** | four different mazes, one program | 8 lines | counting, and a follower that is not general |
+| 10 | **The Unknown Dojo** | five dojos, nine lines | 8 lines | anything longer, every hardcode, and a near-miss follower |
+
+**DEPTH IS CAPPED AT 3**, which is what the two side sensors bought: a right-hand-rule follower
+needs four levels of nesting with only `IS WALL AHEAD` and three with the side ones. Every new
+solution is 8–10 lines at depth 2 or 3, against level 3's 7 lines at depth 2 — at or above the
+floor the owner set.
+
+**"More than one way" is enforced, not hoped for.** The Switchback's 21-line limit is generous on
+purpose and admits three genuinely different programs — sensing at 10 lines, patterned at 14,
+counting at 21 — all three asserted. The capstone's limit is 9 and admits both spellings of the
+follower, `NOT` at 8 lines and `IF/ELSE` at 9. Tighten either limit and a test fails rather than
+the level quietly becoming a narrower lesson.
+
+**THREE CLASSES OF DEFECT WERE FOUND BY RUNNING THE BOARDS, and every one looked correct on the
+page.** They are now invariants rather than anecdotes:
+
+| Defect | What it looked like | The invariant now |
+|---|---|---|
+| A corridor that **overshot its own opening** | a reasonable serpentine; the ninja sailed past the gap | breadth-first walk from the start |
+| An **isolated region** — floor the ninja can see and never reach | a plausible maze; 19 tiles sealed behind a wall | *every maze is one connected space* |
+| A scroll **off the wall-follower's path** | 3 of 4 collected, however many passes were written | *every scroll sits on the path a wall follower walks* |
+
+The third is the subtlest and the reason scroll placement is **derived** from the follower rather
+than chosen: a follower only traverses the wall-connected component it starts against, so a
+scroll can be reachable in the breadth-first sense and still be unreachable by the program the
+level is teaching. **Four of the ten boards needed a wall opened** once these ran.
+
+**The watch-time cap moved from 15s to 35s** (owner: *"we do not care about timing etc."*). It was
+set when the longest level was The Long Hall at 8.2s; a wall follower emits about 4.5 events per
+tile, so Scrolls in the Maze measures 31.7s. Raised deliberately rather than quietly, and still a
+real cap. The **wrong**-program half of that guard was re-pointed from seconds to **events**: a
+wrong program is bounded by `ANIM_EVENTS`, and what those events cost depends on which ones they
+are — 200 moves is 52s, 200 collects would be 68s — so a seconds cap there pinned a number the
+budget does not control. `ANIM_EVENTS` itself stays at **200** (owner): the worst reference
+solution is 180.
+
+### Round two of the V&V: a program that looked like the follower and was not
+
+The owner typed a nine-line program and reported that it solved five levels:
+
+```
+repeat
+ if not is wall right then
+  turn right
+ else
+  if not is wall left then
+   turn left
+ move
+until is scroll here
+collect
+```
+
+It solved **six**, including The Switchback. **The engine was right every time** — `meets()` ran
+it, it reached the scroll, so it is a solution; that is the contract (§5e) and what the owner
+asked for in *"solved in more than one ways"*. The bug was not that one program solves many
+mazes. **A wall follower solving any maze is the entire lesson of levels 7, 9 and 10.**
+
+**What was actually wrong: it is not a wall follower.** It never tests `IS WALL AHEAD`. Where the
+real rule carries straight on with the wall still on its right, this abandons the wall and turns
+left. Run against boards the game does not contain, it circles until the fuel runs out where the
+real follower walks straight through. So the two levels whose whole claim is *"only a general
+program survives several shapes"* were certifying a program that is not general.
+
+**Fixed by adding one board, not by banning anything.** A corridor that opens to the LEFT after a
+right-hand leg is exactly where the two rules part company: the follower solves it, the near-miss
+circles. It is now the fourth maze of level 9 and the fifth dojo of level 10. Level 3's one-way
+rule and a counting program both fail it too, so adding it narrowed nothing else.
+
+**The boundary, not a ban.** The near-miss still solves levels 4, 5, 6 and 7 — they make no
+generality claim, and punishing a child for finding a different working answer is the opposite of
+this topic's design. It is refused only by the levels that promise generality. `NEAR_MISS_FOLLOWER`
+lives in the fixtures, named, with a test asserting exactly that split.
+
+**And a label that was not true.** Level 6 advertised *"NOT and AND inside a wall follower"* and
+did not require `AND` — the owner's program solved it without one. `AND` can never be FORCED,
+because nesting an `IF` inside an `IF` always says the same thing, so **the label was corrected
+rather than the level reshaped**. A new test pins the general rule: a level's `teaches` line may
+only name an operator its reference solution actually uses. It is matched **case-sensitively**,
+because Quest's operators are upper case and English prose is not — the first version flagged
+three honest levels for containing the word "and".
+
+**Why the existing ladder test missed it.** It asserted that level 3's one-way rule and
+try-and-recover both fail from levels 5 and 6 on, and both do. It never considered a third
+wrong-but-plausible algorithm. That is the failure this repo keeps recording in a new costume: a
+guard aimed only at the mistakes its author thought of.
+
+**And one test defect this exposed.** `actorOpsNear` in `test_quest.test.js` filtered actor
+drawing-ops by **x only**, so whenever a ninja and a scroll shared a column it attributed one
+actor's ops to the other's tile — reported as the ninja "leaving its square by 216px", which is
+six rows. The original three levels never shared a column; all seven new ones do. It filters on
+both axes now. *A guard narrower than the mistake it guards against is worth very little* (§3),
+for the sixth time in this repo.
 
 ### The diagnostics are a deliverable, not error handling
 
@@ -607,7 +783,7 @@ that failed:
 - **Distance 0 is not a typo.** A known keyword in the wrong place gets its own message —
   *"`TIMES` cannot start a line on its own"* — rather than the false *"I do not know the word"*.
 
-### The three levels, and what each one is built to refuse
+### The first three levels, and what each one is built to refuse
 
 | # | Level | Limit | Forces | And refuses |
 |---|---|---|---|---|
@@ -802,7 +978,8 @@ spin is caught rather than the one that was reported. `D7c` is that distinction 
 ### The level-list badge names the position, not the concept
 
 The three cards carried `teaches` — "A counting loop", "IF inside a loop", "Sensing, IF / ELSE
-and REPEAT … UNTIL". They read **"Quest 1 of 3"**, "2 of 3", "3 of 3" since 2026-11-22 (owner).
+and REPEAT … UNTIL". They read **"Quest 1 of 10"**, "2 of 10" and so on since 2026-11-22
+(owner) — three of three until prompt 23 added the other seven.
 
 **Derived from the index and `LEVELS.length`, never stored.** A manifest field spelling
 "Quest 1 of 3" would leave three cards each insisting there are three the moment a fourth is
@@ -1315,7 +1492,7 @@ would be an open relay on the owner's Gmail.
 npm test          # node --test — runs test/*.test.js
 ```
 
-**578 pass, 0 fail, 0 todo** across 29 test files. (Two of those 578 are `test/helpers/`
+**609 pass, 0 fail, 0 todo** across 29 test files. (Two of those 609 are `test/helpers/`
 and `test/fixtures/` modules: `node --test` treats every `.js` under `test/` as a test file and
 counts a data-only module as one trivially passing case. Pre-existing — `lesson-harness.js` has
 always been counted this way.) Every prompt/task ships with a unit or mock test

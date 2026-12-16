@@ -168,7 +168,18 @@
                 <tr><td><code>TURN LEFT</code><br><code>TURN RIGHT</code></td><td>turn on the spot</td></tr>
                 <tr><td><code>COLLECT</code></td><td>pick up the scroll under your feet</td></tr>
                 <tr><td><code>IS WALL AHEAD</code></td><td>true if the next tile is a wall</td></tr>
+                <!-- Paired in one cell like TURN LEFT / TURN RIGHT above: they are one idea
+                     read two ways, and the pair keeps each <code> short enough for the
+                     column budget D13b asserts. LEFT and RIGHT mean the same quarter-turns
+                     TURN means. -->
+                <tr><td><code>IS WALL LEFT</code><br><code>IS WALL RIGHT</code></td><td>true if the tile to that side is a wall</td></tr>
                 <tr><td><code>IS SCROLL HERE</code></td><td>true if a scroll is under your feet</td></tr>
+                <!-- NOT / AND / OR. Word operators, never && || !, because the language is
+                     close to Python and Python spells them this way. NOT binds tightest,
+                     then AND, then OR — Python's own order. There are no brackets. -->
+                <tr><td><code>NOT</code></td><td>true when the test after it is false</td></tr>
+                <tr><td><code>AND</code></td><td>true when both tests are true</td></tr>
+                <tr><td><code>OR</code></td><td>true when either test is true</td></tr>
                 <tr><td><code>REPEAT 5 TIMES</code></td><td>run the indented lines five times
                   <span class="text-muted">&rarr; for</span></td></tr>
                 <tr><td><code>REPEAT</code> &hellip; <code>UNTIL</code></td><td>repeat until a test is true,

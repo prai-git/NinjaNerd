@@ -168,6 +168,396 @@ export const LEVELS = [
       'REPEAT\n  IF IS ____ AHEAD THEN\n    TURN ___\n  ELSE\n    ___\nUNTIL IS ______ ____\n___',
     ],
   },
+
+  /* ---- LEVELS 4-10, prompt 23 -------------------------------------------------------------
+
+     Seven more, taking Quest from three levels to ten. Two things make them harder than level 3
+     rather than merely longer:
+
+       MORE THAN ONE CORRECT PROGRAM. `meets()` judges by RUNNING the program, so a level
+       accepts anything that works. `lineLimit` and `variants` are the dials: a generous limit
+       admits counting, patterned and sensing alike; variants of different shape kill every
+       solution except the general one.
+
+       DEPTH IS CAPPED AT 3 (owner: "I do not want too much nesting of commands"). That is what
+       `IS WALL LEFT` / `IS WALL RIGHT` buy — a right-hand-rule follower needs four levels with
+       only the forward sensor, and three with the side ones.
+
+     EVERY GRID BELOW WAS VERIFIED BY RUNNING ITS SOLUTION, not by reading it. Three separate
+     defects were caught that way and would all have shipped looking reasonable: a corridor that
+     overshot its own opening, a maze with an ISOLATED REGION whose scroll could never be
+     reached, and a scroll placed off the follower's path — a wall-follower only traverses the
+     wall-connected component it starts against, so scroll placement is DERIVED from the path. */
+
+  {
+    slug: 'switchback',
+    name: 'The Switchback',
+    description: 'A corridor that doubles back on itself. There is more than one way to walk it — find any of them.',
+    icon: 'fa-left-right',
+    color: 'success',
+    teaches: 'One maze, several valid programs',
+    /* Serpentine: each leg ends exactly AT its opening, and the corners alternate left and
+       right, so level 3's one-way turn rule cannot solve it. */
+    grid: [
+      '############',
+      '#N.........#',
+      '##########.#',
+      '#..........#',
+      '#.##########',
+      '#..........#',
+      '##########.#',
+      '#S.........#',
+      '############',
+    ],
+    startFacing: 0,
+    /* GENEROUS ON PURPOSE — this is the level that demonstrates "more than one way". Measured:
+       counting needs 21 lines, patterned 14, sensing 10. A limit of 21 admits all three; drop it
+       to 14 and the level silently becomes a different, narrower lesson. */
+    lineLimit: 21,
+    goal: 'Collect the scroll. Several different programs solve this one — any of them counts.',
+    hints: [
+      'The hall turns back on itself again and again. Is every corner the same way round?',
+      'Two ways in: count the tiles on each leg, or feel for the wall and let the ninja work the corners out. `IS WALL AHEAD` tests the tile in front; `REPEAT ... UNTIL` keeps going until something is true.',
+      'REPEAT\n  IF IS ____ ____ THEN\n    TURN ____\n    IF IS ____ ____ THEN\n      TURN ____\n      TURN ____\n  ELSE\n    ____\nUNTIL IS ______ ____\n___',
+    ],
+  },
+
+  {
+    slug: 'left-or-right',
+    name: 'Left or Right',
+    description: 'The corners go both ways now. The ninja can feel what is beside it, not just ahead.',
+    icon: 'fa-compass',
+    color: 'info',
+    teaches: 'IS WALL LEFT and IS WALL RIGHT',
+    /* A zigzag whose corners alternate. Level 3's rule runs out of fuel here — asserted in the
+       fixtures — which is what makes the side sensors worth having rather than merely available. */
+    grid: [
+      '##########',
+      '#N...#...#',
+      '####.#.#.#',
+      '#....#.#.#',
+      '#.####.#.#',
+      '#......#.#',
+      '########.#',
+      '#S.......#',
+      '##########',
+    ],
+    startFacing: 0,
+    // Sensing is 10 lines, try-and-recover 9. Both fit; the one-way rule does not solve it at all.
+    lineLimit: 11,
+    goal: 'Collect the scroll. Some corners turn left and some turn right.',
+    hints: [
+      'Turning the same way at every corner walked into a wall. How could the ninja tell which way is open before it turns?',
+      '`IS WALL LEFT` and `IS WALL RIGHT` test the tiles either side of the ninja, the same left and right that `TURN` uses. Look first, then turn.',
+      'REPEAT\n  IF IS ____ ____ THEN\n    IF IS ____ ____ THEN\n      TURN _____\n    ELSE\n      TURN ____\n  ELSE\n    ____\nUNTIL IS ______ ____\n___',
+    ],
+  },
+
+  {
+    slug: 'neither-way',
+    name: 'Neither Way',
+    description: 'Dead ends. Sometimes the way ahead and the way beside are both blocked, and the ninja has to notice before it pushes on.',
+    icon: 'fa-ban',
+    color: 'danger',
+    /* `AND` was claimed here and is NOT required: the reference solution uses `NOT` only, and
+       nesting an IF inside an IF always substitutes for joining two tests, so no board can force
+       `AND`. The owner found a program that solves this level without it. The hint still OFFERS
+       `AND` as the shorter way to say "both blocked" — teaching it is honest, requiring it is
+       not. Label corrected rather than the level reshaped (owner V&V, 2026-12-14). */
+    teaches: 'NOT inside a wall follower, and surviving a dead end',
+    /* One junction and three dead ends — a TREE, which a forward-only probe wanders for ever.
+       The fixtures assert that: level 5's try-and-recover runs out of fuel here. */
+    grid: [
+      '###########',
+      '#N........#',
+      '###.##.##.#',
+      '#...#..#..#',
+      '#.#####.#.#',
+      '#.....#.#.#',
+      '#####.#.#.#',
+      '#S....#...#',
+      '###########',
+    ],
+    startFacing: 0,
+    // The follower is 8 lines with NOT, 9 with IF/ELSE. Tight enough to refuse a long hardcode.
+    lineLimit: 10,
+    goal: 'Collect the scroll. This dojo has dead ends — paths that stop and go nowhere.',
+    hints: [
+      'The ninja walks into a pocket with no way on. What does it have to notice to back out instead of pushing forward?',
+      '`NOT` reverses a test and `AND` joins two, so `NOT IS WALL RIGHT` means "the right is open" and `IS WALL AHEAD AND IS WALL RIGHT` means both are blocked. Keeping one hand on the wall gets you out of any dead end.',
+      'REPEAT\n  IF ___ IS ____ _____ THEN\n    TURN _____\n  IF IS ____ ____ THEN\n    TURN ____\n  ____\nUNTIL IS ______ ____\n___',
+    ],
+  },
+
+  {
+    slug: 'right-hand-rule',
+    name: 'The Right Hand Rule',
+    description: 'A real maze with junctions. One old trick solves any of them: keep one hand on the wall and never let go.',
+    icon: 'fa-hand-point-right',
+    color: 'primary',
+    teaches: 'The wall-following algorithm',
+    /* Three junctions. Verified: the follower solves it in 18 actions; level 3's one-way rule
+       runs out of fuel. */
+    grid: [
+      '#############',
+      '#N..........#',
+      '#.###.#####.#',
+      '#.#...#...#.#',
+      '#.#.###.#.#.#',
+      '#...#...#...#',
+      '###.#.#####.#',
+      '#...#.....#.#',
+      '#.#######.#.#',
+      '#S........#.#',
+      '#############',
+    ],
+    startFacing: 0,
+    lineLimit: 10,
+    goal: 'Collect the scroll. The maze branches — some turnings are the wrong way.',
+    hints: [
+      'A maze with junctions cannot be walked by counting. What rule works without knowing the shape at all?',
+      'The right-hand rule: if the wall on your right falls away, turn right and follow it; if you are blocked ahead, turn left. Then take a step. That alone escapes any maze of this kind.',
+      'REPEAT\n  IF ___ IS ____ _____ THEN\n    TURN _____\n  IF IS ____ ____ THEN\n    TURN ____\n  ____\nUNTIL IS ______ ____\n___',
+    ],
+  },
+
+  {
+    slug: 'scrolls-in-the-maze',
+    name: 'Scrolls in the Maze',
+    description: 'Four scrolls scattered through a maze. Follow the wall, and look down as you go.',
+    icon: 'fa-scroll',
+    color: 'warning',
+    teaches: 'IS SCROLL HERE inside the follower',
+    /* FOUR scrolls, so `UNTIL IS SCROLL HERE` cannot be the stop condition — it would stop at
+       the first one. A counted loop is the only shape that works, which is why this level comes
+       after the follower is understood.
+
+       Every scroll sits ON THE FOLLOWER'S PATH, derived from it rather than guessed. An earlier
+       board had one in a region the follower never enters, and no number of passes collected it. */
+    grid: [
+      '###########',
+      '#N........#',
+      '###.##.##.#',
+      '#.S.#..#..#',
+      '#.#####.#.#',
+      '#..S..#.#.#',
+      '#####.#.#.#',
+      '#S..S.#...#',
+      '###########',
+    ],
+    startFacing: 0,
+    lineLimit: 10,
+    /* Measured: testing before collecting costs 60 actions; collecting on every tile costs 122.
+       A limit of 80 separates them, which is what makes the IS SCROLL HERE test necessary rather
+       than merely tidy — the same lever level 2 uses. */
+    actionLimit: 80,
+    goal: 'Collect all four scrolls. Picking up on every tile wastes moves.',
+    hints: [
+      'Only four tiles hold a scroll. What could the ninja check before it reaches down?',
+      '`IS SCROLL HERE` tests the tile underfoot. There is more than one scroll, so `UNTIL IS SCROLL HERE` would stop at the first — a counted loop runs the follower long enough to cover the whole maze.',
+      'REPEAT __ TIMES\n  IF IS ______ ____ THEN\n    _______\n  IF ___ IS ____ _____ THEN\n    TURN _____\n  IF IS ____ ____ THEN\n    TURN ____\n  ____',
+    ],
+  },
+
+  {
+    slug: 'shifting-maze',
+    name: 'The Shifting Maze',
+    description: 'Four mazes, all different shapes. Write one program that gets through every one.',
+    icon: 'fa-shuffle',
+    color: 'info',
+    teaches: 'Generality: counting cannot work',
+    /* THREE DIFFERENT MAZES, the lever level 3 introduced, now at maze scale. Different sizes and
+       different shapes, so a program that counts tiles fits at most one of them. Authored and
+       fixed, never random, so the level stays reproducible and testable. */
+    grid: [
+      '#########',
+      '#N..#...#',
+      '#.#.#.#.#',
+      '#.#...#.#',
+      '#.#####.#',
+      '#.....#.#',
+      '#####.#.#',
+      '#S....#.#',
+      '#########',
+    ],
+    variants: [
+      [
+        '#########',
+        '#N..#...#',
+        '#.#.#.#.#',
+        '#.#...#.#',
+        '#.#####.#',
+        '#.....#.#',
+        '#####.#.#',
+        '#S....#.#',
+        '#########',
+      ],
+      [
+        '###########',
+        '#N..#.....#',
+        '#.#.#.###.#',
+        '#.#...#...#',
+        '#.#####.#.#',
+        '#.....#.#.#',
+        '#####.#.#.#',
+        '#S....#...#',
+        '###########',
+      ],
+      [
+        '#########',
+        '#N......#',
+        '#.#####.#',
+        '#.#...#.#',
+        '#.#.#.#.#',
+        '#...#...#',
+        '###.#####',
+        '#...#...#',
+        '#.#...#.#',
+        '#S#####.#',
+        '#########',
+      ],
+      [
+        /* THE DISCRIMINATING BOARD (owner V&V, 2026-12-14). The owner wrote a nine-line program
+           that solved six levels:
+
+               REPEAT / IF NOT IS WALL RIGHT THEN TURN RIGHT / ELSE / IF NOT IS WALL LEFT THEN
+               TURN LEFT / MOVE / UNTIL IS SCROLL HERE / COLLECT
+
+           It never tests `IS WALL AHEAD`, so it is NOT a wall follower: where the real rule goes
+           straight on with the wall still on its right, this one abandons the wall and turns
+           left. On every board the level had, that still reached the scroll — so the levels
+           whose whole purpose is to prove generality were certifying a program that is not
+           general.
+
+           This corridor opens to the LEFT after a right-hand leg, which is exactly where the two
+           rules part company: the follower solves it, the near-miss circles until the fuel runs
+           out. Level 3's one-way rule and a counting program both fail it too, so adding it
+           narrows nothing else. */
+        '#########',
+        '#N......#',
+        '#######.#',
+        '#.......#',
+        '#.#######',
+        '#.......#',
+        '#S#######',
+        '#########',
+      ],
+    ],
+    startFacing: 0,
+    lineLimit: 10,
+    goal: 'Collect the scroll. The same program has to solve all four mazes below.',
+    hints: [
+      'The mazes are different shapes, so no count of steps fits more than one. What did the right-hand rule need to know about the shape?',
+      'Nothing — that is the point. A follower that only reads the walls beside and ahead of it works in a maze it has never seen.',
+      'REPEAT\n  IF ___ IS ____ _____ THEN\n    TURN _____\n  IF IS ____ ____ THEN\n    TURN ____\n  ____\nUNTIL IS ______ ____\n___',
+    ],
+  },
+
+  {
+    slug: 'unknown-dojo',
+    name: 'The Unknown Dojo',
+    description: 'Five dojos you have not seen, of five different shapes. One program, nine lines, all five.',
+    icon: 'fa-dice-d20',
+    color: 'dark',
+    teaches: 'Writing for a dojo you cannot see',
+    /* THE CAPSTONE. Four variants of four different shapes AND a tight line limit, so neither
+       counting nor a per-shape special case can survive. */
+    grid: [
+      '#########',
+      '#N..#...#',
+      '#.#.#.#.#',
+      '#.#...#.#',
+      '#.#####.#',
+      '#.....#.#',
+      '#####.#.#',
+      '#S....#.#',
+      '#########',
+    ],
+    variants: [
+      [
+        '#########',
+        '#N..#...#',
+        '#.#.#.#.#',
+        '#.#...#.#',
+        '#.#####.#',
+        '#.....#.#',
+        '#####.#.#',
+        '#S....#.#',
+        '#########',
+      ],
+      [
+        '#############',
+        '#N..#.......#',
+        '#.#.#.#####.#',
+        '#.#.......#.#',
+        '#.#####.#.#.#',
+        '#.....#.#.#.#',
+        '#####.#.#.#.#',
+        '#S....#...#.#',
+        '#############',
+      ],
+      [
+        '#########',
+        '#N......#',
+        '#.#####.#',
+        '#.#...#.#',
+        '#.#.#.#.#',
+        '#...#...#',
+        '###.#####',
+        '#...#...#',
+        '#.#...#.#',
+        '#S#####.#',
+        '#########',
+      ],
+      [
+        '###########',
+        '#N........#',
+        '###.##.##.#',
+        '#...#..#..#',
+        '#.#####.#.#',
+        '#.....#.#.#',
+        '#####.#.#.#',
+        '#S....#...#',
+        '###########',
+      ],
+      [
+        /* THE DISCRIMINATING BOARD (owner V&V, 2026-12-14). The owner wrote a nine-line program
+           that solved six levels:
+
+               REPEAT / IF NOT IS WALL RIGHT THEN TURN RIGHT / ELSE / IF NOT IS WALL LEFT THEN
+               TURN LEFT / MOVE / UNTIL IS SCROLL HERE / COLLECT
+
+           It never tests `IS WALL AHEAD`, so it is NOT a wall follower: where the real rule goes
+           straight on with the wall still on its right, this one abandons the wall and turns
+           left. On every board the level had, that still reached the scroll — so the levels
+           whose whole purpose is to prove generality were certifying a program that is not
+           general.
+
+           This corridor opens to the LEFT after a right-hand leg, which is exactly where the two
+           rules part company: the follower solves it, the near-miss circles until the fuel runs
+           out. Level 3's one-way rule and a counting program both fail it too, so adding it
+           narrows nothing else. */
+        '#########',
+        '#N......#',
+        '#######.#',
+        '#.......#',
+        '#.#######',
+        '#.......#',
+        '#S#######',
+        '#########',
+      ],
+    ],
+    startFacing: 0,
+    /* TIGHT. The follower written with NOT is 8 lines; written with IF/ELSE it is 9. Both fit,
+       and nothing longer does — which is the whole point of the capstone. */
+    lineLimit: 9,
+    goal: 'Collect the scroll in all five dojos below, with one program of nine lines or fewer.',
+    hints: [
+      'You have written this program already. Which of your earlier ones never needed to know the shape of the dojo?',
+      'The wall follower. It reads only what is beside and ahead of the ninja, so the shape of the maze never enters into it.',
+      'REPEAT\n  IF ___ IS ____ _____ THEN\n    TURN _____\n  IF IS ____ ____ THEN\n    TURN ____\n  ____\nUNTIL IS ______ ____\n___',
+    ],
+  },
 ];
 
 export function levelBySlug(slug) {

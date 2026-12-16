@@ -37,7 +37,7 @@
 /* Owner decision (2026-10-30): "add Programming under 6th and 7th grade". Written as a FLOOR,
    like both siblings, so it picks up any grade added above it rather than needing another edit.
    Grade 7 is the top grade today, so today the floor and "grades 6 and 7" are the same set.
-   The content is not grade-scaled — a loop is a loop — so there is ONE set of four lessons. */
+   The content is not grade-scaled — a loop is a loop — so there is ONE set of five lessons. */
 export const MIN_GRADE = 6;
 
 const draw = 'static/programming/common/draw.js';
@@ -94,6 +94,39 @@ export const LESSONS = [
         choiceLabels: { ifelse: 'IF / ELSE', choose: 'CHOOSE / WHEN' } },
       { key: 'temp', label: 'Temperature', type: 'range', min: 0, max: 40, step: 1, unit: '°C' },
       { key: 'level', label: 'Level', type: 'range', min: 1, max: 4, step: 1 },
+    ],
+  },
+  {
+    /* LESSON 3 — Combining Tests (prompt 23). Positioned HERE, between conditionals and loops,
+       because the order is content: a child must be able to write ONE test before combining
+       two, and a loop condition is very often a combined test.
+
+       Owner decision, 2026-12-14: a new lesson rather than a third shape inside Conditional
+       Statements — "that way we do not muck conditional statement lesson". That lesson reads
+       ONE value (`get reading()`); a combined test needs two, so a new lesson choosing its own
+       inputs avoids the question entirely. */
+    slug: 'combining-tests',
+    name: 'Combining Tests',
+    description: 'and / or / not: how a program joins two tests into one decision, and why a joined test can stop early.',
+    icon: 'fa-code-compare',
+    color: 'primary',
+    css: [],
+    scripts: [draw, 'static/programming/combining-tests/lesson.js'],
+    globalName: 'CombiningTestsLesson',
+    canvasHeight: CONCEPT_HEIGHT,
+    hasStep: true,
+    stepLabel: 'Ask the next test',
+    inputs: [
+      { key: 'mode', label: 'Mode', type: 'choice', choices: ['watch', 'build'],
+        choiceLabels: { watch: 'Watch it run', build: 'Build it yourself' } },
+      /* Three shapes rather than three lessons: the teaching is how they DIFFER, and that is
+         only visible when the same two readings are joined three different ways. */
+      { key: 'op', label: 'Joiner', type: 'choice', choices: ['and', 'or', 'not'],
+        choiceLabels: { and: 'AND (both)', or: 'OR (either)', not: 'NOT (reverse)' } },
+      { key: 'temp', label: 'Temperature', type: 'range', min: 0, max: 40, step: 1, unit: '°C' },
+      /* NOT reads one test, so this slider is inactive there (`activeInputs`). The variable is
+         still DRAWN in every shape: "not set" and "not tested" are different facts. */
+      { key: 'humidity', label: 'Humidity', type: 'range', min: 0, max: 100, step: 5, unit: '%' },
     ],
   },
   {

@@ -19,7 +19,7 @@
    that rejects non-finite arguments. */
 
 const PG = {
-  /* One palette for all four lessons, so a colour means the same thing everywhere. The
+  /* One palette for all five lessons, so a colour means the same thing everywhere. The
      syntax colours are deliberately few: a child reading five lines does not need eight
      token classes, and more colour would compete with the highlighted-line cue. */
   COLORS: {
@@ -351,7 +351,12 @@ const PG = {
      copy per lesson would let one keyword list drift away from the others. */
   tokens(label) {
     const KEY = ['SET', 'TO', 'SHOW', 'IF', 'THEN', 'ELSE', 'CHOOSE', 'WHEN', 'OTHERWISE',
-      'REPEAT', 'UNTIL', 'WITH', 'FROM', 'TIMES', 'ADD'];
+      'REPEAT', 'UNTIL', 'WITH', 'FROM', 'TIMES', 'ADD',
+      /* The operators, added with the Combining Tests lesson (prompt 23). Quest's language is
+         this keyword set plus its world verbs (CLAUDE.md §5e), so a word Quest accepts and this
+         list does not would let the editor and the parser disagree — the most confusing
+         disagreement a child can meet. */
+      'AND', 'OR', 'NOT'];
     const out = [];
     for (const part of label.split(/(\s+)/)) {
       if (!part.trim()) { out.push({ t: part }); continue; }

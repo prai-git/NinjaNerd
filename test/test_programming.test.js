@@ -35,9 +35,9 @@ const stripComments = (js) => js
 
 // ---- the manifest --------------------------------------------------------------------------
 
-test('the manifest holds the four lessons the owner asked for, in teaching order', () => {
+test('the manifest holds the five lessons the owner asked for, in teaching order', () => {
   assert.deepEqual(LESSONS.map((l) => l.slug),
-    ['variables', 'conditionals', 'loops', 'build-pipeline']);
+    ['variables', 'conditionals', 'combining-tests', 'loops', 'build-pipeline']);
   // Order is content: a loop condition means nothing before variables and conditionals.
   assert.equal(lessonBySlug('loops').name, 'Loops');
   assert.equal(lessonBySlug('nope'), null);
@@ -89,7 +89,7 @@ test('every lesson declares inputs the child can interact with', () => {
 });
 
 test('the three concept lessons offer both watch and build, as the owner chose', () => {
-  for (const slug of ['variables', 'conditionals', 'loops']) {
+  for (const slug of ['variables', 'conditionals', 'combining-tests', 'loops']) {
     const mode = lessonBySlug(slug).inputs.find((i) => i.key === 'mode');
     assert.ok(mode, `${slug}: needs a mode control`);
     assert.deepEqual(mode.choices, ['watch', 'build']);
@@ -271,7 +271,7 @@ test('every lesson constructs, steps, toggles and resets without throwing', () =
 });
 
 test('build mode drags and drops without a DOM, and an undropped slot blocks nothing', () => {
-  for (const slug of ['variables', 'conditionals', 'loops']) {
+  for (const slug of ['variables', 'conditionals', 'combining-tests', 'loops']) {
     const l = lessonBySlug(slug);
     const { context, bad } = runLesson(l);
     const inst = vm.runInContext(`new ${l.globalName}('lessonCanvas')`, context);
@@ -358,6 +358,191 @@ test('the first true branch wins, and the ones below it are never tested', () =>
   assert.equal(evaluate('choose', 4).taken, 3, 'no WHEN matches 4');
 });
 
+/* ---- Combining Tests (prompt 23, lesson 3) ---------------------------------------------- */
+
+test('every control keyword Quest accepts is coloured as a keyword here', () => {
+  /* THE INVARIANT BEHIND "Programming is Quest's manual" (CLAUDE.md §5e): Quest's language is
+     this topic's keyword set plus its own world verbs. A word Quest accepts that `PG.tokens`
+     does not colour would let the editor and the parser disagree — the most confusing
+     disagreement a child can meet — and it is how a newly added operator silently stops being
+     taught.
+
+     Written as the RELATIONSHIP, not as a list of three words. A mutation that removed
+     AND/OR/NOT from PG.tokens survived a suite that asserted the lesson's behaviour in eleven
+     other ways, because nothing connected the two files. Adding `assert(KEY.includes('AND'))`
+     would have closed that one hole and left the next one open; this closes the class.
+
+     Asserted by EXECUTION — PG.tokens is run over each word — so it tests the colouring the
+     child actually sees rather than the spelling of an array. */
+  const questWords = ['MOVE', 'TURN', 'LEFT', 'RIGHT', 'COLLECT',
+    'REPEAT', 'TIMES', 'UNTIL', 'IF', 'THEN', 'ELSE',
+    'IS', 'WALL', 'AHEAD', 'SCROLL', 'HERE',
+    'AND', 'OR', 'NOT'];
+  /* Quest's WORLD vocabulary — verbs and sensor words that belong to the dojo, not to the
+     language. They are deliberately absent from PG.tokens: this topic has no ninja. */
+  const worldOnly = new Set(['MOVE', 'TURN', 'LEFT', 'RIGHT', 'COLLECT',
+    'IS', 'WALL', 'AHEAD', 'SCROLL', 'HERE']);
+
+  const { context } = runLesson(lessonBySlug('combining-tests'));
+  const tokens = vm.runInContext('PG.tokens', context);
+
+  for (const word of questWords) {
+    if (worldOnly.has(word)) continue;
+    const parts = [...tokens(word)].filter((t) => t.t.trim());
+    assert.equal(parts.length, 1, `${word} should tokenise as one word`);
+    assert.equal(parts[0].c, 'codeKey',
+      `Quest accepts \`${word}\` as a control keyword, but PG.tokens does not colour it as one`);
+  }
+
+  // The counterweight: a word that is NOT a keyword must not be coloured as one, or the
+  // assertion above would pass for anything.
+  assert.notEqual([...tokens('temperature')].filter((t) => t.t.trim())[0].c, 'codeKey');
+});
+
+
+test('AND / OR / NOT compute what the words say — asserted against the logic', () => {
+  /* Never against a copied table. CLAUDE.md §5b: a confidently-taught wrong truth table is the
+     worst outcome this project can produce, so the assertion IS the definition. */
+  const l = lessonBySlug('combining-tests');
+  const { context } = runLesson(l);
+  const apply = vm.runInContext('CombiningTestsLesson.apply', context);
+
+  for (const a2 of [false, true]) {
+    for (const b2 of [false, true]) {
+      assert.equal(apply('and', a2, b2), a2 && b2, `AND(${a2}, ${b2})`);
+      assert.equal(apply('or', a2, b2), a2 || b2, `OR(${a2}, ${b2})`);
+      assert.equal(apply('not', a2, b2), !a2, `NOT(${a2}) must ignore the second test`);
+    }
+  }
+  // And the three really are different operators — one corner each is enough to prove it.
+  assert.notEqual(apply('and', false, false), apply('not', false, false));
+  assert.notEqual(apply('and', true, false), apply('or', true, false));
+});
+
+test('a joined test STOPS EARLY — the second test is not asked, not answered false', () => {
+  /* The lesson's whole reason for existing beyond a truth table. A false AND and a true OR
+     already know the answer, so the second test is never evaluated. Reporting it as `false`
+     would be a lie; `asked: false` is the fact. Asserted as the ABSENCE of a verdict, the way
+     the conditionals test asserts `verdicts.length === 1`. */
+  const l = lessonBySlug('combining-tests');
+  const { context } = runLesson(l);
+  const trace = vm.runInContext('CombiningTestsLesson.trace', context);
+
+  // AND, first test FALSE (temp 10 is not > 30): the humidity test must not be asked.
+  const andShort = trace('and', 10, 90, null);
+  assert.equal([...andShort.tests].length, 2, 'both tests are still SHOWN');
+  assert.equal(andShort.tests[0].asked, true);
+  assert.equal(andShort.tests[1].asked, false, 'a false AND must not ask the second test');
+  assert.equal(andShort.result, false);
+
+  // AND, first test TRUE: the second one IS asked.
+  const andFull = trace('and', 34, 90, null);
+  assert.equal(andFull.tests[1].asked, true, 'a true AND must go on to ask the second test');
+  assert.equal(andFull.result, true);
+
+  // OR, first test TRUE: already settled, so the second is not asked.
+  const orShort = trace('or', 34, 10, null);
+  assert.equal(orShort.tests[1].asked, false, 'a true OR must not ask the second test');
+  assert.equal(orShort.result, true);
+
+  // OR, first test FALSE: it has to ask.
+  const orFull = trace('or', 10, 90, null);
+  assert.equal(orFull.tests[1].asked, true);
+  assert.equal(orFull.result, true);
+
+  // NOT reads one test only — there is no second one to ask.
+  assert.equal([...trace('not', 10, 90, null).tests].length, 1);
+});
+
+test('the trace drives the output, so the panel and the console cannot disagree', () => {
+  const l = lessonBySlug('combining-tests');
+  const { context } = runLesson(l);
+  const trace = vm.runInContext('CombiningTestsLesson.trace', context);
+  assert.equal(trace('and', 34, 90, null).printed, 'muggy', 'hot AND humid');
+  assert.equal(trace('and', 34, 10, null).printed, 'bearable', 'hot but dry');
+  assert.equal(trace('or', 34, 10, null).printed, 'uncomfortable', 'hot OR humid');
+  assert.equal(trace('or', 10, 10, null).printed, 'pleasant', 'neither');
+  assert.equal(trace('not', 10, 0, null).printed, 'comfortable', 'NOT hot');
+  assert.equal(trace('not', 34, 0, null).printed, 'too hot');
+});
+
+test('the build goal is judged by BEHAVIOUR, and exactly one word satisfies each shape', () => {
+  /* The same rule DesignLesson.meets() uses and the same reason Quest judges by running: the
+     dropped operator and the one the goal asks for are compared over all four combinations.
+     This is also where B8's fairness comes from — it is a consequence, not a separate rule. */
+  const l = lessonBySlug('combining-tests');
+  for (const shape of ['and', 'or', 'not']) {
+    const { context } = runLesson(l);
+    const inst = vm.runInContext(`new ${l.globalName}('lessonCanvas')`, context);
+    inst.setInput('mode', 'build');
+    inst.setInput('op', shape);
+    assert.equal(inst.goalMet, false, `${shape}: nothing dropped yet, so no goal`);
+
+    const accepted = [];
+    for (const b of inst.paletteLayout()) { inst.pick = b.id; if (inst.goalMet) accepted.push(b.id); }
+    assert.deepEqual(accepted, [shape],
+      `${shape}: expected only "${shape}" to satisfy the goal, got [${accepted.join(', ')}]`);
+  }
+});
+
+test('switching the joiner clears a pick that belonged to the other goal', () => {
+  /* A choice that answers AND's goal is wrong for OR's. Leaving it would show a stale tick —
+     the same class of defect §5d records for the sibling lessons' palettes. */
+  const l = lessonBySlug('combining-tests');
+  const { context } = runLesson(l);
+  const inst = vm.runInContext(`new ${l.globalName}('lessonCanvas')`, context);
+  inst.setInput('mode', 'build');
+  inst.setInput('op', 'and');
+  const pal = [...inst.paletteLayout()];
+  const slot = inst.slotRect();
+  const andBlock = pal.find((b) => b.id === 'and');
+  inst.onDown({ x: andBlock.x + 4, y: andBlock.y + 4 });
+  inst.onUp({ x: slot.x + 10, y: slot.y + 10 });
+  assert.equal(inst.pick, 'and');
+  assert.equal(inst.goalMet, true);
+
+  inst.setInput('op', 'or');
+  assert.equal(inst.pick, null, 'switching the joiner must clear the pick');
+  assert.equal(inst.goalMet, false);
+});
+
+test('NOT hides the humidity slider but still draws the variable', () => {
+  /* Two different facts. The slider is inactive because the test does not read it; the box is
+     still drawn because the variable IS set. Hiding the box would teach that NOT erases it. */
+  const l = lessonBySlug('combining-tests');
+  const { context } = runLesson(l);
+  const inst = vm.runInContext(`new ${l.globalName}('lessonCanvas')`, context);
+
+  inst.setInput('op', 'and');
+  assert.deepEqual([...inst.activeInputs()], ['mode', 'op', 'temp', 'humidity']);
+  inst.setInput('op', 'or');
+  assert.deepEqual([...inst.activeInputs()], ['mode', 'op', 'temp', 'humidity']);
+  inst.setInput('op', 'not');
+  assert.deepEqual([...inst.activeInputs()], ['mode', 'op', 'temp'],
+    'NOT reads one test, so the humidity slider does nothing and is hidden');
+});
+
+test('the lesson answers every call the player makes, without throwing', () => {
+  /* The seven members app/js/lesson.js actually invokes. A missing one is a runtime error the
+     child meets as a dead canvas, and an input key that SHADOWS one is the defect §5d records
+     (`start` became `this.start` and the lesson silently froze). */
+  const l = lessonBySlug('combining-tests');
+  const { context } = runLesson(l);
+  const inst = vm.runInContext(`new ${l.globalName}('lessonCanvas')`, context);
+  for (const fn of ['start', 'stop', 'reset', 'step', 'setInput', 'getInput', 'activeInputs']) {
+    assert.equal(typeof inst[fn], 'function', `${fn}() must be callable on the instance`);
+  }
+  // No manifest input key may shadow one of those names.
+  for (const input of l.inputs) {
+    assert.equal(['start', 'stop', 'reset', 'step', 'setInput', 'getInput', 'activeInputs', 'draw']
+      .includes(input.key), false, `input key "${input.key}" would shadow a contract member`);
+  }
+  assert.doesNotThrow(() => { inst.reset(); inst.step(); inst.step(); inst.step(); inst.step(); });
+  assert.equal(inst.getInput('op'), 'and', 'getInput round-trips the default');
+  inst.setInput('op', 'not');
+  assert.equal(inst.getInput('op'), 'not');
+});
+
 test('a counting loop can run zero times; repeat-until always runs once', () => {
   const l = lessonBySlug('loops');
   const { context } = runLesson(l);
@@ -437,7 +622,7 @@ test('the pipeline lesson shows real C, and says so — the one flagged divergen
     'the child must be told this lesson is not pseudocode');
 
   // And the three concept lessons must NOT have drifted into C syntax.
-  for (const slug of ['variables', 'conditionals', 'loops']) {
+  for (const slug of ['variables', 'conditionals', 'combining-tests', 'loops']) {
     const src = stripComments(
       readFileSync(served(`static/programming/${slug}/lesson.js`), 'utf8'));
     assert.doesNotMatch(src, /#include|printf|\bint main\b/,
@@ -480,8 +665,11 @@ test('the sweep visits every state the manifests declare', () => {
       `${lesson.slug}: swept ${frames} frames but the manifest describes ${enumerate(lesson).length}`);
   }
   const total = SWEPT.reduce((n, s) => n + s.frames, 0);
-  assert.ok(total >= 592,
-    `${total} frames swept; 592 was the measured size of this topic's state space`);
+  /* 1024 since prompt 23 added Combining Tests: 144 + 288 + 432 + 96 + 64. The per-lesson
+     figures matter as much as the total — `conditionals` staying at exactly 288 is the proof
+     that the fifth lesson was added beside it rather than inside it. */
+  assert.ok(total >= 1024,
+    `${total} frames swept; 1024 was the measured size of this topic's state space`);
 });
 
 // One assertion per invariant, so a failure names the defect CLASS rather than "layout broke".

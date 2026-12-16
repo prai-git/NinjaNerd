@@ -101,15 +101,41 @@ function scrollHere(m) {
     && !m.collected.some((s) => s.x === m.x && s.y === m.y);
 }
 
-function wallAhead(m) {
-  return m.world.isWall(m.x + DX[m.facing], m.y + DY[m.facing]);
+/* The wall sensors. All three are the same lookup at a different quarter-turn from the
+   facing, so they are one helper rather than three near-copies: a copy is how two of them
+   end up disagreeing after a later edit.
+
+   `turns` is clockwise quarter-turns from the way the ninja faces — 0 ahead, 1 right,
+   3 left — matching the TURN RIGHT / TURN LEFT arithmetic in `step()` below, which is
+   `(facing + 1) % 4` and `(facing + 3) % 4`. Sharing the convention is deliberate: if
+   "right" ever means something different here than it does to TURN, the child is taught a
+   lie that no amount of testing elsewhere would catch. */
+function wallAt(m, turns) {
+  const f = (m.facing + turns) % 4;
+  return m.world.isWall(m.x + DX[f], m.y + DY[f]);
 }
+
+const wallAhead = (m) => wallAt(m, 0);
+const wallRight = (m) => wallAt(m, 1);
+const wallLeft = (m) => wallAt(m, 3);
 
 /* Evaluate a condition. Exported because both the machine and the tests need it, and because
    a sensor that disagreed with the renderer would be the worst defect this topic could ship. */
 export function evaluate(cond, m) {
   if (!cond) return false;
+  /* NOT / AND / OR arrived with prompt 23 step 2, so a condition is a TREE, not one sensor.
+     Operators first: a node carries `op`, a leaf carries `type`, and the two never overlap.
+
+     AND and OR short-circuit because `&&` and `||` do. Here that is invisible — a sensor only
+     reads the board and changes nothing — but it is what Python does, and the Programming
+     topic teaches it as a visible fact (§5d "Combining Tests"). Writing it the other way would
+     make this file disagree with the lesson that explains it. */
+  if (cond.op === 'not') return !evaluate(cond.operand, m);
+  if (cond.op === 'and') return evaluate(cond.left, m) && evaluate(cond.right, m);
+  if (cond.op === 'or') return evaluate(cond.left, m) || evaluate(cond.right, m);
   if (cond.type === 'wallAhead') return wallAhead(m);
+  if (cond.type === 'wallLeft') return wallLeft(m);
+  if (cond.type === 'wallRight') return wallRight(m);
   if (cond.type === 'scrollHere') return scrollHere(m);
   return false;
 }

@@ -51,10 +51,21 @@ const SKILL_REL = '.claude/skills/fix-or-ferment/scripts';
 const COPY = mkdtempSync(join(tmpdir(), 'nn-mutation-'));
 console.log(`copy: ${COPY}  (the real repository is never written to)`);
 
-for (const dir of ['app', 'test', 'tools']) {
-  cpSync(join(ROOT, dir), join(COPY, dir), { recursive: true });
+/* EVERYTHING THE SUITE READS, not just the code under test. `app`/`test`/`tools` alone left
+   `test_programming.test.js` failing on a missing `dbmgr/firestore.rules` in every copy — so a
+   clean copy did not pass, every mutation looked "caught" by that unrelated failure, and the
+   restored-check reported NO. A harness whose baseline is red cannot tell you anything.
+
+   Derived from what the tests actually open at the repository root: `dbmgr/` (the rules header
+   the writes-nothing scans assert against), `data/` (the legal sources), and `LICENSE` +
+   `README.md` (the licensing and naming tests). Anything absent is skipped rather than fatal,
+   so this list can grow without breaking a repo that lacks one. */
+for (const rel of ['app', 'test', 'tools', 'dbmgr', 'data']) {
+  if (existsSync(join(ROOT, rel))) cpSync(join(ROOT, rel), join(COPY, rel), { recursive: true });
 }
-copyFileSync(join(ROOT, 'package.json'), join(COPY, 'package.json'));
+for (const rel of ['package.json', 'LICENSE', 'README.md']) {
+  if (existsSync(join(ROOT, rel))) copyFileSync(join(ROOT, rel), join(COPY, rel));
+}
 // These scripts are copied too, so a spec's relative `command` resolves inside the copy.
 cpSync(join(ROOT, SKILL_REL), join(COPY, SKILL_REL), { recursive: true });
 // Linked, not copied: npm test needs it and it is large and read-only here.

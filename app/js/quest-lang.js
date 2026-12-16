@@ -18,7 +18,7 @@
        SET TO SHOW IF THEN ELSE CHOOSE WHEN OTHERWISE REPEAT UNTIL WITH FROM TIMES ADD
 
    so a child who worked through that topic has already seen the words. Quest adds only world
-   verbs (MOVE, TURN, COLLECT) and two sensors (IS WALL AHEAD, IS SCROLL HERE).
+   verbs (MOVE, TURN, COLLECT) and four sensors (IS WALL AHEAD / LEFT / RIGHT, IS SCROLL HERE).
 
    ONE DELIBERATE DIVERGENCE, flagged here rather than chosen quietly. The Programming topic
    spells its counting loop `REPEAT WHILE <condition>` (loops/lesson.js:274), and its
@@ -73,13 +73,33 @@ export const KNOWN_WORDS = [
   'MOVE', 'TURN', 'LEFT', 'RIGHT', 'COLLECT',
   'REPEAT', 'TIMES', 'UNTIL', 'IF', 'THEN', 'ELSE',
   'IS', 'WALL', 'AHEAD', 'SCROLL', 'HERE',
+  /* APPENDED, NEVER INSERTED EARLIER — this ordering is load-bearing. `suggest()` scans this
+     array and returns the FIRST minimum distance, with a threshold of 1 for words of four
+     letters or fewer. `OR` sits at distance 1 from both `OS` and `OF`, which must keep
+     resolving to `IS` and `IF`. Appending leaves those earlier entries winning the tie;
+     inserting these three at the head silently flips both. A test pins both mappings. */
+  'AND', 'OR', 'NOT',
 ];
 
-// The two sensors, as word sequences. Kept as data so a diagnostic can list what IS can open.
+/* The sensors, as word sequences. Kept as data so a diagnostic can LIST what IS can open —
+   and every message below is now derived from this array rather than spelling the set out,
+   because a hardcoded list is how a fifth sensor ends up invisible to the child who needs it.
+
+   LEFT and RIGHT mean the same quarter-turns TURN means (quest-vm `wallAt`). No "behind"
+   sensor: no level needs it, and an unused sensor is a word the child must read past. */
 const SENSORS = [
   { words: ['IS', 'WALL', 'AHEAD'], type: 'wallAhead', label: 'IS WALL AHEAD' },
+  { words: ['IS', 'WALL', 'LEFT'], type: 'wallLeft', label: 'IS WALL LEFT' },
+  { words: ['IS', 'WALL', 'RIGHT'], type: 'wallRight', label: 'IS WALL RIGHT' },
   { words: ['IS', 'SCROLL', 'HERE'], type: 'scrollHere', label: 'IS SCROLL HERE' },
 ];
+
+/* Render the sensors for a diagnostic: "`A`, `B`, `C` or `D`". `conj` so a sentence can say
+   "or" where it offers a choice and "and" where it states the whole set. */
+function sensorList(conj = 'or') {
+  const q = SENSORS.map((s) => `\`${s.label}\``);
+  return `${q.slice(0, -1).join(', ')} ${conj} ${q[q.length - 1]}`;
+}
 
 /* ---- lexing -------------------------------------------------------------------------- */
 
@@ -209,7 +229,7 @@ function trailingWords(line, keyword, words) {
 function parseCondition(line, words, i, end = words.length) {
   const rest = words.slice(i, end);
   if (rest.length === 0) {
-    return { error: err(line, 'This needs something to test — `IS WALL AHEAD` or `IS SCROLL HERE`.') };
+    return { error: err(line, `This needs something to test — ${sensorList()}.`) };
   }
   if (rest[0].up !== 'IS') {
     // `WALL AHEAD` without the IS is the commonest shape of this mistake, so say so directly.
@@ -220,7 +240,7 @@ function parseCondition(line, words, i, end = words.length) {
     const hint = suggest(rest[0].text);
     return {
       error: err(line,
-        `I do not know \`${rest[0].text}\` as a test.${hint ? ` Did you mean \`${hint}\`?` : ''} The tests are \`IS WALL AHEAD\` and \`IS SCROLL HERE\`.`,
+        `I do not know \`${rest[0].text}\` as a test.${hint ? ` Did you mean \`${hint}\`?` : ''} The tests are ${sensorList('and')}.`,
         rest[0].text),
     };
   }
@@ -232,13 +252,18 @@ function parseCondition(line, words, i, end = words.length) {
   // It opened with IS but is not one of the two. Name the word that broke it.
   const bad = rest[1];
   if (!bad) {
-    return { error: err(line, '`IS` on its own does not test anything. Write `IS WALL AHEAD` or `IS SCROLL HERE`.', 'IS') };
+    return { error: err(line, `\`IS\` on its own does not test anything. Write ${sensorList()}.`, 'IS') };
   }
-  const known = SENSORS.find((s) => s.words[1] === bad.up);
-  if (known) {
+  /* `IS WALL` is not finished — but with three WALL sensors there is no single completion,
+     so offer them all. Naming only the first would be true and misleading: a child who meant
+     LEFT would be told to write AHEAD. */
+  const known = SENSORS.filter((s) => s.words[1] === bad.up);
+  if (known.length) {
+    const q = known.map((s) => `\`${s.label}\``);
+    const offer = q.length === 1 ? q[0] : `${q.slice(0, -1).join(', ')} or ${q[q.length - 1]}`;
     return {
       error: err(line,
-        `\`IS ${bad.text}\` is not finished. Write \`${known.label}\`.`,
+        `\`IS ${bad.text}\` is not finished. Write ${offer}.`,
         bad.text),
     };
   }
@@ -248,6 +273,91 @@ function parseCondition(line, words, i, end = words.length) {
       `I can test for a wall or a scroll, not \`${bad.text}\`.${hint ? ` Did you mean \`${hint}\`?` : ''}`,
       bad.text),
   };
+}
+
+/* ---- conditions as EXPRESSIONS ---------------------------------------------------------
+
+   A condition used to be one sensor — a flat `{ type }`. With `NOT`, `AND` and `OR` it becomes
+   a tree, and `parseCondition` above stays exactly what it was: the reader for ONE sensor, with
+   the diagnostics that make a mistyped sensor explainable. This layer sits on top of it.
+
+   Precedence is PYTHON'S, because the language is "close to Python" by owner decision: `NOT`
+   binds tightest, then `AND`, then `OR`. So
+
+       NOT IS WALL AHEAD AND IS SCROLL HERE  ==  (NOT IS WALL AHEAD) AND (IS SCROLL HERE)
+       IS WALL LEFT OR IS WALL RIGHT AND x   ==  IS WALL LEFT OR (IS WALL RIGHT AND x)
+
+   NO PARENTHESES. They are a second grammar to teach and no level needs them; adding them later
+   is a decision, not a silent extension. The consequence is that those two groupings are the
+   only ones available, which is why precedence has to be RIGHT rather than merely documented —
+   a child has no way to override it.
+
+   Shape: `{ op: 'not', operand }` and `{ op: 'and' | 'or', left, right }`, with sensor leaves
+   unchanged so everything that already reads `{ type }` keeps working. */
+
+/* NOT <factor>, or a bare sensor. `NOT NOT x` is accepted and means x: it is silly rather than
+   wrong, and refusing it would need a rule the child cannot predict from anything else. */
+function parseFactor(line, words, i, end) {
+  const w = words[i];
+  if (!w || i >= end) {
+    return { error: err(line, `This needs something to test — ${sensorList()}.`) };
+  }
+  if (w.up === 'NOT') {
+    if (i + 1 >= end) {
+      // `NOT` with nothing after it is its own mistake, not a badly spelled sensor.
+      return { error: err(line, `\`NOT\` has to say what it is reversing. Write \`NOT ${SENSORS[0].label}\`.`, w.text) };
+    }
+    const inner = parseFactor(line, words, i + 1, end);
+    if (inner.error) return inner;
+    return { cond: { op: 'not', operand: inner.cond }, used: 1 + inner.used };
+  }
+  if (w.up === 'AND' || w.up === 'OR') {
+    // An operator where a test belongs: it has nothing on its left to join.
+    return {
+      error: err(line, `\`${w.text}\` joins two tests, so it cannot start one. Put a test before it.`, w.text),
+    };
+  }
+  return parseCondition(line, words, i, end);
+}
+
+/* One precedence level, left-associative, which is what reading order implies. */
+function parseBinary(line, words, i, end, word, nextLevel) {
+  const first = nextLevel(line, words, i, end);
+  if (first.error) return first;
+  let cond = first.cond;
+  let used = first.used;
+  while (i + used < end && words[i + used].up === word) {
+    const at = i + used;
+    if (at + 1 >= end) {
+      return {
+        error: err(line, `\`${words[at].text}\` needs a test after it as well as before it.`, words[at].text),
+      };
+    }
+    const rhs = nextLevel(line, words, at + 1, end);
+    if (rhs.error) return rhs;
+    cond = { op: word.toLowerCase(), left: cond, right: rhs.cond };
+    used += 1 + rhs.used;
+  }
+  return { cond, used };
+}
+
+const parseTerm = (line, words, i, end) => parseBinary(line, words, i, end, 'AND', parseFactor);
+
+/* The entry point `IF` and `UNTIL` both use. Returns the same `{ cond, used }` shape the single
+   sensor returned, so neither caller had to learn anything new. */
+function parseExpression(line, words, i, end = words.length) {
+  const res = parseBinary(line, words, i, end, 'OR', parseTerm);
+  if (res.error) return res;
+  /* Two tests with no operator between them. The caller's generic "I understood the test, but
+     not ..." is true and unhelpful here: the child's mistake is a MISSING word, not a surplus
+     one, so say which word is missing. */
+  const next = words[i + res.used];
+  if (next && i + res.used < end && next.up === 'IS') {
+    return {
+      error: err(line, 'Two tests need `AND` or `OR` between them to say how they go together.', next.text),
+    };
+  }
+  return res;
 }
 
 /* ---- one line -> one statement ------------------------------------------------------- */
@@ -329,7 +439,7 @@ function parseStatement(entry) {
     }
 
     case 'UNTIL': {
-      const res = parseCondition(line, words, 1);
+      const res = parseExpression(line, words, 1);
       if (res.error) return { error: res.error };
       if (1 + res.used < words.length) {
         return { error: err(line, `I understood the test, but not ${listWords(words.slice(1 + res.used))}.`, words[1 + res.used].text) };
@@ -342,11 +452,11 @@ function parseStatement(entry) {
       // this way lets a missing THEN be reported as a missing THEN rather than as a bad test.
       const thenAt = words.findIndex((w, k) => k > 0 && w.up === 'THEN');
       if (thenAt < 0) {
-        const res = parseCondition(line, words, 1);
+        const res = parseExpression(line, words, 1);
         if (res.error) return { error: res.error };
         return { error: err(line, '`IF` needs `THEN` at the end of the line — `IF IS WALL AHEAD THEN`.', 'IF') };
       }
-      const res = parseCondition(line, words, 1, thenAt);
+      const res = parseExpression(line, words, 1, thenAt);
       if (res.error) return { error: res.error };
       if (1 + res.used !== thenAt) {
         return { error: err(line, `I understood the test, but not ${listWords(words.slice(1 + res.used, thenAt))} before \`THEN\`.`, words[1 + res.used].text) };
